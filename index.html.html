@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>LaTeX リアルタイムプレビュー</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* ===== [EDIT:COLOR] 配色。--ac がアクセント色(金)、--bg/--pn/--tx が背景/パネル/文字。下はダークモード用 ===== */
+:root{--bg:#f5f2ec;--pn:#fffdf9;--tx:#2b2723;--bd:#e3dccf;--ac:#8c6d35;--ac2:#f3ead8;--bk:#d8d2c6;--mu:#8a8276;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151412;--pn:#1d1b18;--tx:#ebe5da;--bd:#37332c;--ac:#d0b072;--ac2:#2c261a;--bk:#0f0e0d;--mu:#8f887b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#151412;--pn:#1d1b18;--tx:#ebe5da;--bd:#37332c;--ac:#d0b072;--ac2:#2c261a;--bk:#0f0e0d;--mu:#8f887b;color-scheme:dark}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans JP","Hiragino Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+#app{height:100%;display:flex;flex-direction:column}
+/* ===== [EDIT:HEADER] ヘッダーとボタンの見た目 ===== */
+#hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px 8px 48px;background:var(--pn);border-bottom:1px solid var(--bd)}
+#app.nh #hd{display:none}
+.br{font:italic 500 21px "Cormorant Garamond",Georgia,serif;letter-spacing:.06em;color:var(--ac);margin-right:8px;white-space:nowrap}
+.br b{font-weight:600;font-style:normal;color:var(--tx)}
+button{font:inherit;font-size:12.5px;letter-spacing:.05em;padding:6px 12px;border:1px solid var(--bd);background:transparent;color:var(--tx);border-radius:3px;cursor:pointer;transition:all .18s}
+button:hover{border-color:var(--ac);color:var(--ac)}
+button:active,button.on{background:var(--ac);color:var(--pn);border-color:var(--ac)}
+.gp{display:flex}.gp button{border-radius:0;margin-left:-1px}.gp button:first-child{border-radius:3px 0 0 3px;margin:0}.gp button:last-child{border-radius:0 3px 3px 0}
+#tg{position:fixed;top:calc(8px + env(safe-area-inset-top,0px));left:8px;z-index:20;width:34px;height:32px;padding:0;background:var(--pn);color:var(--ac);border-color:var(--bd)}
+.sp{flex:1}
+#main{flex:1;display:flex;min-height:0}
+@media (orientation:portrait){#main{flex-direction:column}}
+.pane{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column}
+#edit{border-right:1px solid var(--bd)}
+@media (orientation:portrait){#edit{border-right:0;border-bottom:1px solid var(--bd)}}
+#qk{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:var(--pn);border-bottom:1px solid var(--bd);flex:none;scrollbar-width:none}
+#app.nh #qk{padding-left:48px}
+#qk button{white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--ac2);border-color:transparent;letter-spacing:0}
+#qk button:hover{border-color:var(--ac)}
+#ta{flex:1;resize:none;border:0;outline:0;padding:14px 16px;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;background:var(--pn);color:var(--tx);tab-size:2}
+#pvp{position:relative}
+#pvw{overflow:auto;background:var(--bk);flex:1;min-height:0;padding:8px;-webkit-overflow-scrolling:touch}
+#pv{margin:0 auto;position:relative}
+#pages{transform-origin:0 0;width:794px;position:absolute;left:0;top:0}
+/* ===== [EDIT:PAGE] 用紙(A4=794×1123px)。余白は上下94px・左右56px(約15mm)。.pc の height は 1123-94×2=935、#meas の width は 794-56×2=682(左右余白を変えたら #meas も揃える) ===== */
+.page{width:794px;height:1123px;background:#fffefc;color:#000;margin:0 0 16px;position:relative;box-shadow:0 1px 2px #0003,0 8px 28px #0003;box-sizing:border-box;padding:94px 56px;overflow:hidden}
+.pn{position:absolute;bottom:42px;left:0;right:0;text-align:center;font:italic 14px "Cormorant Garamond",Georgia,serif;color:#777;letter-spacing:.1em}
+/* ===== [EDIT:RAIL] 右側のページ移動ボタン ===== */
+#rail{position:absolute;right:12px;top:50%;transform:translateY(-50%);max-height:86%;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 4px;background:color-mix(in srgb,var(--pn) 88%,transparent);border:1px solid var(--bd);border-radius:20px;backdrop-filter:blur(8px);box-shadow:0 4px 18px #0002;z-index:5}
+#rail button{width:28px;height:28px;padding:0;border-radius:50%;font:500 14px "Cormorant Garamond",Georgia,serif;letter-spacing:0;flex:none;line-height:1}
+#rn{display:flex;flex-direction:column;gap:4px;overflow-y:auto;scrollbar-width:none}
+.pc{height:935px;position:relative}
+#meas{position:absolute;left:-9999px;top:0;width:682px;visibility:hidden}
+/* ===== [EDIT:PAPER-FONT] 用紙内の書体・行間(line-height) ===== */
+.pc,#meas{font-family:"Latin Modern Roman","Times New Roman","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:var(--fs,16px);line-height:1.75;color:#000}
+.pc>*:first-child,#meas>*:first-child{margin-top:0}
+.pc p,#meas p{margin:0 0 .75em;text-align:justify;overflow-wrap:anywhere}
+.dm{margin:.5em 0;text-align:center;overflow-x:hidden}
+.pc h2,#meas h2{font-size:1.5em;margin:.9em 0 .4em;font-weight:600;border-bottom:1px solid #c9b88f;padding-bottom:.15em}.pc h3,#meas h3{font-size:1.25em;margin:.8em 0 .3em}.pc h4,#meas h4{font-size:1.1em;margin:.7em 0 .3em}
+.pc h1,#meas h1{font-size:1.9em;text-align:center;margin:.3em 0 .8em;font-weight:600}
+.pc ul,.pc ol,#meas ul,#meas ol{margin:0 0 .75em;padding-left:2em}.pc li p,#meas li p{margin:0}
+.ctr{text-align:center}.fr{text-align:right}.fl{text-align:left}
+.pc blockquote,#meas blockquote{margin:0 0 .75em 2em}
+.pc table,#meas table{border-collapse:collapse;margin:.4em auto .9em}.pc td,#meas td{padding:.2em .8em;line-height:1.6}
+.fb{border:1px solid #000;padding:.15em .4em;display:inline-block;line-height:1.5}
+.un{color:#999;font-family:monospace}
+.pc code,#meas code{font-family:ui-monospace,monospace;font-size:.9em}
+.pc pre,#meas pre{font-size:.85em;white-space:pre-wrap;margin:0 0 .75em}
+mjx-container{color:inherit} /* \textcolor{red}{$x$} の数式に色が付くよう、親の色を継承 */
+.gf{float:right;clear:right;position:relative;margin:.15em 0 .4em 1em;line-height:0}.gf svg{display:block}.gl{position:absolute;font-size:12px;line-height:1;white-space:nowrap} /* [EDIT:GRAPH] グラフの配置(右寄せfloat)と余白 */
+mjx-assistive-mml,mjx-container math{display:none!important} /* 画像保存で数式が二重に写るのを防ぐ(隠しMathMLを無効化) */
+#toast{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--tx);color:var(--pn);padding:8px 18px;border-radius:3px;font-size:12.5px;letter-spacing:.06em;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30}
+#toast.s{opacity:.95}
+</style>
+</head>
+<body>
+<!-- ===================== 目印の凡例 =====================
+ 編集したい箇所は、エディタの検索で「[EDIT:」を探してください。
+ [EDIT:CONFIG] 数値設定 / [EDIT:COLOR] 配色 / [EDIT:PAGE] 用紙 / [EDIT:PAPER-FONT] 用紙の書体
+ [EDIT:HEADER] ヘッダー見た目 / [EDIT:HEADER-BUTTONS] ヘッダーのボタン / [EDIT:QUICK-BUTTONS] 簡易入力ボタン
+ [EDIT:SAMPLE] サンプル文 / [EDIT:COMMANDS] 対応コマンド / [EDIT:RENDER] 描画とページ分割
+ [EDIT:RAIL] ページ移動ボタン / [EDIT:SAVE-IMAGE] 画像保存 / [EDIT:MATHJAX] 数式エンジン
+ ===================================================== -->
+<div id="app">
+ <button id="tg" title="ヘッダー表示/非表示">☰</button>
+ <div id="hd"></div>
+ <div id="main">
+  <div class="pane" id="edit"><div id="qk"></div><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="ここにLaTeXを入力…"></textarea></div>
+  <div class="pane" id="pvp"><div id="pvw"><div id="pv"><div id="pages"></div></div></div><div id="rail"></div></div>
+ </div>
+</div>
+<div id="meas"></div>
+<div id="toast"></div>
+<script>
+/* ===== [EDIT:MATHJAX] 数式エンジン設定(SVG出力なので画像保存に強い) ===== */
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEscapes:false},svg:{fontCache:'none'},options:{enableAssistiveMml:false}, /* 画像保存で数式が二重に写るのを防ぐ */startup:{typeset:false,ready:function(){MathJax.startup.defaultReady();mjReady=true;render()}}};
+var mjReady=false;
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" async></script>
+<script>
+/* ===== [EDIT:CONFIG] 主な設定値(ここを変えるだけで調整できます) =====
+   ※ページ寸法を変える場合は CSS の [EDIT:PAGE] の数値も同じ値に揃えてください */
+const CFG={
+ pageW:794, pageH:1123, gap:16,          // A4(96dpi)のpx寸法 / ページ間の余白
+ sizes:[['小',13],['中',16],['大',21]],   // 文字サイズボタン [表示名, px]
+ defaultSize:16,                         // 起動時の文字サイズ
+ maxZoom:1.3,                            // プレビューの最大拡大率
+ debounce:100,                           // 入力から再描画までの待ち時間(ms)
+ saveName:'latex-preview.png',           // 画像保存のファイル名
+ saveScale:2,                            // 画像保存の解像度倍率(大きいほど高画質)
+ saveMaxPx:14e6                          // 画像の最大総ピクセル数(スマホ保護用)
+};
+const $=id=>document.getElementById(id),ta=$('ta'),meas=$('meas'),pages=$('pages'),pv=$('pv'),pvw=$('pvw');
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+/* ===== [EDIT:SAMPLE] 「サンプル」ボタンで入る文章 ===== */
+const SAMPLE=String.raw`\section{二次関数と三次関数}
+
+次の関数について考える。$f(x)=x^3-3x$ とする。\\
+\textcolor{red}{重要}：導関数は \fbox{$f'(x)=3x^2-3$} である。
+
+\hspace{10mm}字下げの例、\textbf{太字}、\textit{斜体}、\underline{下線}、{\large 大きい文字}。
+
+\graph{x^3-3x}
+
+\subsection{増減表}
+$$
+\begin{array}{|c|c|c|c|c|c|c|}\hline
+x & \cdots & -1 & \cdots & 1 & \cdots \\ \hline
+f'(x) & + & 0 & - & 0 & + \\ \hline
+f(x) & \nearrow & 2 & \searrow & -2 & \nearrow \\ \hline
+\end{array}
+$$
+
+\subsection{増減表の曲がった矢印(4種類)}
+\begin{verbatim}
+\incx 右上がり・下に凸(⤴)   \incv 右上がり・上に凸
+\decx 右下がり・下に凸       \decv 右下がり・上に凸(⤵)
+\end{verbatim}
+$$
+\begin{array}{|c|c|c|c|c|c|c|}\hline
+x & \cdots & 0 & \cdots & 2 & \cdots \\ \hline
+f'(x) & + & 0 & - & 0 & + \\ \hline
+f''(x) & - & - & - & + & + \\ \hline
+f(x) & \incv & 1 & \decv & -3 & \incx \\ \hline
+\end{array}
+$$
+array の中に書くと自動で表に変換されます。ドル記号1つでも2つでも使え、\textcolor{色}{ } で包めば表全体(罫線・数式・矢印)の色が変わり、先頭に \textbackslash small \textbackslash footnotesize \textbackslash large などを付ければ大きさも変わります。
+$ \textcolor{red}{ \small \begin{array}{|c|c|c|}\hline
+x & 0 & 1 \\ \hline
+f(x) & \incx & \decv \\ \hline
+\end{array} } $
+
+表の外でも \incx \incv \decx \decv と書けて、文字の色も付きます。\textcolor{red}{\incx \decv}
+
+\begin{center}
+\begin{tabular}{|c|c|l|}\hline
+命令 & 矢印 & 意味 \\ \hline
+\textbackslash incx & \incx & 右上がり・下に凸(⤴ も可) \\ \hline
+\textbackslash incv & \incv & 右上がり・上に凸 \\ \hline
+\textbackslash decx & \decx & 右下がり・下に凸 \\ \hline
+\textbackslash decv & \decv & 右下がり・上に凸(⤵ も可) \\ \hline
+\end{tabular}
+\end{center}
+
+\subsection{連立方程式}
+$$\left\{\begin{array}{l}
+x+y=3 \\
+x-y=1
+\end{array}\right.$$
+
+\subsection{分数・積分・整列}
+$\dfrac{a+b}{c}$ や $\displaystyle\int_0^1 x^2\,dx=\dfrac{1}{3}$
+
+\begin{align}
+(x+y)^2 &= x^2+2xy+y^2 \\
+\sum_{k=1}^{n} k &= \dfrac{n(n+1)}{2}
+\end{align}
+
+\begin{itemize}
+\item 箇条書き1
+\item 箇条書き2 $\alpha+\beta$
+\end{itemize}
+
+\begin{center}
+\begin{tabular}{|c|l|r|}\hline
+番号 & 名前 & 点数 \\ \hline
+1 & 太郎 & 80 \\ \hline
+2 & 花子 & $\dfrac{9}{10}$ \\ \hline
+\end{tabular}
+\end{center}
+
+\newpage
+\section{グラフ \textbackslash graph の使い方}
+基本形は \textbackslash graph\{式\} です。グラフは書いた行の右側に表示され、本文は左側に回り込みます。\textbackslash graph\{\} の中は LaTeX ではなく、x^2-3x や sin(x) のような簡易式です。\clear
+
+\subsection{1. 基本(3次関数の極値)}
+\graph[size=170]{x^3-3x}
+\begin{verbatim}
+\graph{x^3-3x}
+\end{verbatim}
+曲線、座標軸、極大・極小の点と座標が自動で出ます。3x や 2(x+1) のように掛け算の記号は省略できます。
+\clear
+
+\subsection{2. 交点と点線}
+\graph[交点,点線,size=170]{x^2-3x+2}
+\begin{verbatim}
+\graph[交点,点線]{x^2-3x+2}
+\end{verbatim}
+交点はx軸との交点とy切片、点線は極値から軸への補助線です。
+\clear
+
+\subsection{3. 2つの式を重ねる}
+\graph[size=170]{x^2-3x+2, 2x-1}
+\begin{verbatim}
+\graph{x^2-3x+2, 2x-1}
+\end{verbatim}
+カンマで区切ると同じ座標軸に重ねて描きます(黒→赤→青)。
+\clear
+
+\subsection{4. 範囲指定と曲線のみ}
+\graph[曲線のみ,x=-4:4,y=-3:6,size=170]{x^2-2x}
+\begin{verbatim}
+\graph[曲線のみ,x=-4:4,y=-3:6,size=170]{x^2-2x}
+\end{verbatim}
+曲線のみは問題用(点や座標なし)、x= と y= は範囲、size は大きさ(px)です。
+\clear
+
+\subsection{5. 三角関数}
+\graph[x=-6:6,y=-2:2,size=170]{sin(x), cos(x)}
+\begin{verbatim}
+\graph[x=-6:6,y=-2:2]{sin(x), cos(x)}
+\end{verbatim}
+使える関数は sin cos tan sqrt abs ln log exp と pi, e です。
+\clear
+
+\newpage
+\section{単位円}
+\graph[size=190]{単位円}
+\begin{verbatim}
+\graph{単位円}
+\graph{circle(2)}
+\end{verbatim}
+半径を変えるときは circle(半径) と書きます。
+\clear
+
+\subsection{斜線(第1象限)}
+\graph[斜線=1,象限名,size=190]{単位円}
+\begin{verbatim}
+\graph[斜線=1,象限名]{単位円}
+\graph[斜線=2;4]{単位円}
+\end{verbatim}
+斜線=1 は第1象限、2;4 のように複数も指定できます。象限名でI〜IVを表示します。
+\clear
+
+\subsection{点(π/6 など)}
+\graph[点=pi/6;pi/4;pi/3;pi/2,size=190]{単位円}
+\begin{verbatim}
+\graph[点=pi/6;pi/4;pi/3;pi/2]{単位円}
+\end{verbatim}
+角は pi/6、5pi/6、π/3、30° のどれでも書けます(区切りは ; )。
+\clear
+
+\subsection{範囲の線を太く}
+\graph[太線=0:pi/2,size=190]{単位円}
+\begin{verbatim}
+\graph[太線=0:pi/2]{単位円}
+\graph[太線=pi/6:5pi/6]{単位円}
+\end{verbatim}
+太線=始まり:終わり で、その角度の範囲の円周を青く太くします。
+\clear
+
+\subsection{全部のせ}
+\graph[斜線=pi/6:pi/2,太線=pi/6:pi/2,点=pi/6;pi/3;pi/2,座標,半径,点線,size=250]{単位円}
+\begin{verbatim}
+\graph[斜線=pi/6:pi/2, 太線=pi/6:pi/2,
+ 点=pi/6;pi/3;pi/2, 座標, 半径, 点線]{単位円}
+\end{verbatim}
+座標は(cos, sin)の値、半径は原点から点への線、度にすると角度を ° で表示します。
+\clear
+
+\subsection{円・楕円などの方程式}
+\graph[size=190]{(x-1)^2+(y+2)^2=9}
+\begin{verbatim}
+\graph{x^2+y^2=4}
+\graph{(x-1)^2+(y+2)^2=9}
+\graph{x^2/4+y^2/9=1}
+\graph{y^2=4x}
+\graph{x^2-y^2=1}
+\end{verbatim}
+y を含む「左辺=右辺」の形なら、円・楕円・放物線・双曲線などをそのまま描けます。範囲は自動で決まります。
+\clear
+
+\graph[size=190]{x^2/4+y^2/9=1}
+楕円の例です。グラフを続けて書くと、右側に縦に並びます。
+\clear
+
+\subsection{全オプション(座標・象限名つき)}
+\graph[斜線=1, 太線=0:pi/2, 点=pi/6;pi/3;pi/2, 座標, 半径, 点線, 象限名]{単位円}
+\begin{verbatim}
+\graph[斜線=1, 太線=0:pi/2, 点=pi/6;pi/3;pi/2, 座標, 半径, 点線, 象限名]{単位円}
+\end{verbatim}
+座標と象限名は必要なときだけ付けるオプションです(付けなければ表示しません)。
+\clear
+
+\subsection{オプション早見表}
+\begin{center}
+\begin{tabular}{|l|l|}\hline
+オプション & 意味 \\ \hline
+x=a:b, y=a:b & 表示範囲 \\ \hline
+size=数値 & 大きさ(px) \\ \hline
+曲線のみ & 点や座標を出さない \\ \hline
+交点 & x軸との交点・y切片 \\ \hline
+点線 & 補助の点線 \\ \hline
+斜線=1 / 斜線=a:b & 象限・角度範囲を斜線 \\ \hline
+太線=a:b & 範囲の円周を太く \\ \hline
+点=a;b;c & 円周上の点(角度は分数のLaTeX表記) \\ \hline
+x^2+y^2=r^2 など & 円・楕円・双曲線の方程式 \\ \hline
+座標 / 半径 / 度 / 象限名 & 補助表示 \\ \hline
+\end{tabular}
+\end{center}
+
+\newpage
+\section{改ページ}
+\textbackslash newpage で改ページできます。内容がA4を超えると自動的に次のページへ移動します。`;
+/* ===== [EDIT:QUICK-BUTTONS] 簡易入力ボタン。[ボタン表示, 前に挿入する文字, 後ろに挿入する文字]
+   選択範囲があれば「前+選択+後」の形で囲みます。カーソルは「前」の直後に置かれます。===== */
+const QK=[
+ ['$','$','$'],
+ ['増減表',String.raw`$$
+\begin{array}{|c|c|c|c|c|}\hline
+x & \cdots & a & \cdots & b \\ \hline
+f'(x) & + & 0 & - & 0 \\ \hline
+f(x) & \nearrow & \text{極大} & \searrow & \text{極小} \\ \hline
+\end{array}
+$$`,''],
+ ['\\hspace{3mm}','\\hspace{3mm}',''],
+ ['\\textcolor{red}{ }','\\textcolor{red}{','}'],
+ ['\\newpage','\n\\newpage\n',''],
+ ['\\dfrac{ }{ }','\\dfrac{','}{}'],
+ ['インテグラル','\\displaystyle\\int_{','}^{}'],
+ ['連立方程式',String.raw`$$\left\{\begin{array}{l}
+x+y=3 \\
+x-y=1
+\end{array}\right.$$`,''],
+ ['\\fbox{ }','\\fbox{','}'],
+ ['グラフ','\\graph{','}'],
+ ['単位円','\\graph{単位円}',''],
+ ['\\incx','\\incx','','増減表の矢印: 右上がり・下に凸(⤴)'],
+ ['\\incv','\\incv','','増減表の矢印: 右上がり・上に凸'],
+ ['\\decx','\\decx','','増減表の矢印: 右下がり・下に凸'],
+ ['\\decv','\\decv','','増減表の矢印: 右下がり・上に凸(⤵)']
+];
+/* ===== [EDIT:COMMANDS] ここから LaTeX→HTML 変換。対応コマンドを増やすときは下の表に足します ===== */
+/* ---------- LaTeX -> HTML ---------- */
+let P=[];
+const push=(h,b)=>P.push({h,block:b})-1;
+const cs=c=>/^[0-9a-fA-F]{6}$/.test(c)?'#'+c:/^[#\w]+$/.test(c)?c:'inherit';
+const len=l=>{const m=/^\s*(-?[\d.]+)\s*(mm|cm|pt|em|ex|in|px)\s*$/.exec(l);return m?(m[2]==='ex'?(m[1]*.5)+'em':m[1]+m[2]):'0'};
+/* [EDIT:COMMANDS-SWITCH] 範囲指定型(\large など「以降全部」に効く)。名前: CSS */
+const SW={bf:'font-weight:700',bfseries:'font-weight:700',it:'font-style:italic',itshape:'font-style:italic',tiny:'font-size:.5em',scriptsize:'font-size:.7em',footnotesize:'font-size:.8em',small:'font-size:.9em',normalsize:'font-size:1em',large:'font-size:1.2em',Large:'font-size:1.45em',LARGE:'font-size:1.7em',huge:'font-size:2em',Huge:'font-size:2.4em',centering:'display:block;text-align:center',raggedleft:'display:block;text-align:right'};
+/* [EDIT:COMMANDS-WRAP] 引数を囲む型(\textbf{…} など)。名前: HTMLタグ */
+const WR={textbf:'b',textit:'i',emph:'i',underline:'u',texttt:'code',textsf:'span',mbox:'span',text:'span',textrm:'span',textsc:'span'};
+/* [EDIT:COMMANDS-SYMBOL] 記号に置換する型(\ldots など)。名前: 文字 */
+const SYM={ldots:'…',dots:'…',LaTeX:'LaTeX',TeX:'TeX',textbackslash:'\\',textbullet:'•',S:'§',copyright:'©','%':'%','&':'&','_':'_','#':'#','{':'{','}':'}','$':'$','-':'',',':'\u2009',';':'\u2005',':':'\u2005','!':'',' ':' ',quad:'\u2003',qquad:'\u2003\u2003'};
+const IGN=/^(noindent|par|maketitle|bigskip|medskip|smallskip|indent|relax|protect|clearpage|newline)$/;
+/* ===== [EDIT:GRAPH] \graph[オプション]{式} 関数グラフ/単位円。floatなので、書いた行の右側に自動配置される =====
+   式: x^3-3x, 2x^2+1, sin(x), sqrt(x), 1/x など / カンマ区切りで複数 / 単位円は {単位円} または {circle(半径)}
+   オプション: x=-3:3  y=-4:4  size=240  曲線のみ  点線(極値から軸への点線)  交点(x軸との交点とy切片) */
+let gcN=0;
+function mkFn(src){
+ let e=src.replace(/^\s*[yf]\s*(\(x\))?\s*=/,'').replace(/\\/g,'').trim().replace(/[xy]{2,}/g,m=>m.split('').join('*'));
+ if(!/^[0-9a-z+\-*\/^().\s]*$/i.test(e))return null;
+ if((e.match(/[a-z]+/gi)||[]).some(t=>!/^(x|y|sin|cos|tan|asin|acos|atan|sqrt|abs|ln|log|exp|pi|e)$/.test(t)))return null;
+ e=e.replace(/(\d|\))\s*(?=[a-z(])/gi,'$1*').replace(/\b([xy])\b\s*(?=[(a-z])/g,'$1*').replace(/\)\s*(?=\d)/g,')*')
+  .replace(/\bpi\b/g,'(3.141592653589793)').replace(/\be\b/g,'(2.718281828459045)');
+ const pw=/([xy]|\d+\.?\d*|[a-z]*\([^()]*\))\s*\^\s*(-?[xy]|-?\d+\.?\d*|\([^()]*\))/;
+ for(let k=0;k<20&&pw.test(e);k++)e=e.replace(pw,'Math.pow($1,$2)');
+ e=e.replace(/\b(sin|cos|tan|asin|acos|atan|sqrt|abs|exp)\b/g,'Math.$1').replace(/\bln\b/g,'Math.log').replace(/\blog\b/g,'Math.log10');
+ try{const f=new Function('x','y','return ('+e+')');return typeof f(1,1)==='number'?f:null}catch(_){return null}
+}
+/* 陰関数(円・楕円・双曲線など)の等高線: g(x,y)=0 を格子で追跡 */
+function contour(g,x0,x1,y0,y1,N){
+ const seg=[],dx=(x1-x0)/N,dy=(y1-y0)/N,V=[];
+ for(let i=0;i<=N;i++){V.push([]);for(let j=0;j<=N;j++)V[i].push(g(x0+i*dx,y0+j*dy))}
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){
+  const a=V[i][j],b=V[i+1][j],c=V[i+1][j+1],d=V[i][j+1],P=[],X0=x0+i*dx,Y0=y0+j*dy;
+  const ed=(u,v,px,py,qx,qy)=>{if(isFinite(u)&&isFinite(v)&&(u<0)!==(v<0)){const t=u/(u-v);P.push([px+(qx-px)*t,py+(qy-py)*t])}};
+  ed(a,b,X0,Y0,X0+dx,Y0);ed(b,c,X0+dx,Y0,X0+dx,Y0+dy);ed(d,c,X0,Y0+dy,X0+dx,Y0+dy);ed(a,d,X0,Y0,X0,Y0+dy);
+  if(P.length>=2)seg.push([...P[0],...P[1]]);if(P.length===4)seg.push([...P[2],...P[3]]);
+ }
+ return seg;
+}
+function mkGraph(op,body){
+ const o={},fl=new Set();
+ op.split(',').forEach(t=>{t=t.trim();let m;if((m=/^([xy])\s*=\s*(-?[\d.]+)\s*:\s*(-?[\d.]+)$/.exec(t)))o[m[1]]=[+m[2],+m[3]];else if((m=/^size\s*=\s*(\d+)$/.exec(t)))o.size=+m[1];else if((m=/^([^=\s]+)\s*=\s*(.+)$/.exec(t)))(o.k=o.k||{})[m[1]]=m[2];else if(t)fl.add(t)});
+ const cm=/^\s*(単位円|circle)\s*(?:\(\s*([\d.]+)\s*\))?\s*$/.exec(body);
+ const pf=t=>{const m=/^\s*[yf]\s*(\(x\))?\s*=(?!=)([^=]*)$/.exec(t);
+  if(m){const f=mkFn(m[2]);return f&&{f}}
+  if(t.includes('=')){const p=t.split('=');if(p.length!==2)return null;const g=mkFn('('+p[0]+')-('+p[1]+')');return g&&{f:g,imp:1}}
+  const f=mkFn(t);return f&&{f}};
+ const fns=cm?[]:body.split(',').map(pf);
+ if(!cm&&(!fns.length||fns.some(f=>!f)))return'<span class="un">\\graph: 式を解釈できません</span>';
+ const R=cm?(+cm[2]||1):0,S=o.size||(cm?280:240),Pd=16,Wd=S-2*Pd;
+ let [x0,x1]=o.x||[0,0],[y0,y1]=o.y||[0,0];
+ const sg=v=>v>0?1:v<0?-1:0,dv=(f,x)=>(f(x+1e-4)-f(x-1e-4))/2e-4;
+ const scan=(g,a,b,n)=>{const r=[];let p=g(a);for(let k=1;k<=n;k++){const x=a+(b-a)*k/n,c=g(x);if(isFinite(p)&&isFinite(c)&&c===0&&p!==0)r.push(x);else if(isFinite(p)&&isFinite(c)&&sg(p)*sg(c)<0){let l=a+(b-a)*(k-1)/n,u=x;for(let j=0;j<30;j++){const m=(l+u)/2;sg(g(m))===sg(g(l))?l=m:u=m}r.push((l+u)/2)}p=c}return r};
+ if(cm){x0=y0=-1.5*R;x1=y1=1.5*R}
+ else{
+  const imp=fns.find(q=>q.imp),exs=fns.filter(q=>!q.imp);
+  if(imp&&!(o.x&&o.y)){
+   const sg2=contour(imp.f,-25,25,-25,25,100);let a=1e9,b=-1e9,c=1e9,d=-1e9;
+   sg2.forEach(q=>{a=Math.min(a,q[0],q[2]);b=Math.max(b,q[0],q[2]);c=Math.min(c,q[1],q[3]);d=Math.max(d,q[1],q[3])});
+   if(!sg2.length||b-a>40||d-c>40){a=c=-5;b=d=5}
+   a=Math.min(a-1,-1);b=Math.max(b+1,1);c=Math.min(c-1,-1);d=Math.max(d+1,1);
+   const half=Math.max(b-a,d-c)/2,mx=(a+b)/2,my=(c+d)/2;
+   if(!o.x){x0=Math.floor(mx-half);x1=Math.ceil(mx+half)}
+   if(!o.y){y0=Math.floor(my-half);y1=Math.ceil(my+half)}
+  }
+  if(exs.length&&!imp){
+   if(!o.x){const f=exs[0].f,pts=[...scan(f,-12,12,960),...scan(t=>dv(f,t),-12,12,960)];x0=Math.floor(Math.min(-2,...pts)-1);x1=Math.ceil(Math.max(2,...pts)+1)}
+   if(!o.y){let lo=0,hi=0;exs.forEach(q=>{for(let k=0;k<=200;k++){const v=q.f(x0+(x1-x0)*k/200);if(isFinite(v)&&Math.abs(v)<30){lo=Math.min(lo,v);hi=Math.max(hi,v)}}});y0=Math.floor(lo-.8);y1=Math.ceil(hi+.8)}
+  }
+ }
+ if(x1<=x0)x1=x0+1;if(y1<=y0)y1=y0+1;
+ const X=v=>Pd+(v-x0)/(x1-x0)*Wd,Y=v=>Pd+(y1-v)/(y1-y0)*Wd,cl='gc'+(++gcN);
+ const ax=Y(Math.min(Math.max(0,y0),y1)),ay=X(Math.min(Math.max(0,x0),x1));
+ const T=(x,y,t,a,sz,ex)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${sz||9}" text-anchor="${a||'middle'}" fill="#s000"${ex||''}>${t}</text>`;
+ const LB=[];
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" overflow="visible" font-family="Times New Roman,serif"><defs><clipPath id="${cl}"><rect x="${Pd}" y="${Pd}" width="${Wd}" height="${Wd}"/></clipPath></defs>`;
+ s+=`<g stroke="#000" stroke-width="1"><line x1="${Pd-6}" y1="${ax}" x2="${S-Pd+4}" y2="${ax}"/><line x1="${ay}" y1="${S-Pd+6}" x2="${ay}" y2="${Pd-4}"/></g><path d="M${S-Pd+8} ${ax}l-6 -2.5v5z M${ay} ${Pd-8}l-2.5 6h5z"/>`;
+ const st=r=>{for(const k of[1,2,5,10,20])if(r/k<=8)return k;return 50};
+ const tk=(a,b,k)=>{const r=[];for(let v=Math.ceil(a/k)*k;v<=b+1e-9;v+=k)if(Math.abs(v)>1e-9)r.push(+v.toFixed(6));return r};
+ (cm?[-R,R]:tk(x0,x1,st(x1-x0))).forEach(v=>s+=`<line x1="${X(v)}" y1="${ax-2.5}" x2="${X(v)}" y2="${ax+2.5}" stroke="#000"/>`+T(X(v)+(cm?(v>0?5:-5):0),ax+12,v,cm?(v>0?'start':'end'):'middle'));
+ (cm?[-R,R]:tk(y0,y1,st(y1-y0))).forEach(v=>s+=`<line x1="${ay-2.5}" y1="${Y(v)}" x2="${ay+2.5}" y2="${Y(v)}" stroke="#000"/>`+T(ay-(cm?6:5),Y(v)+(cm?(v>0?-1:11):3),v,'end'));
+ s+=T(S-Pd+2,ax-6,'x','end',11,' font-style="italic"')+T(ay+9,Pd-2,'y','start',11,' font-style="italic"')+T(ay-5,ax+12,'O','end',10);
+ if(cm){
+  /* [EDIT:GRAPH-CIRCLE] 単位円の追加機能: 斜線=象限/角度範囲, 太線=角度範囲, 点=角度, 座標/半径/点線/度/象限名 */
+  const K=o.k||{},PI=Math.PI,cx=X(0),cy=Y(0),rp=R*Wd/(x1-x0),gcd=(a,b)=>b?gcd(b,a%b):a;
+  const ang=t=>{t=t.trim().replace(/π/g,'pi');if(/°$/.test(t))return parseFloat(t)*PI/180;const f=mkFn(t);return f?f(0):NaN};
+  const pt=(a,k)=>[X(R*k*Math.cos(a)),Y(R*k*Math.sin(a))];
+  const arc=(a,b)=>{const p=pt(a,1),q=pt(b,1);return`${p[0].toFixed(1)} ${p[1].toFixed(1)}A${rp} ${rp} 0 ${(b-a)>PI?1:0} 0 ${q[0].toFixed(1)} ${q[1].toFixed(1)}`};
+  const rg=v=>(v||'').split(';').filter(Boolean).map(u=>{u=u.trim();if(/^[1-4]$/.test(u))return[(u-1)*PI/2,u*PI/2];const m=u.split(':').map(ang);return m.length===2&&m.every(isFinite)?m:null}).filter(Boolean);
+  const texAng=a=>{if(fl.has('度'))return(+(a*180/PI).toFixed(2))+'^\\circ';const r=a/PI;for(const d of[1,2,3,4,6,8,12]){const n=Math.round(r*d);if(Math.abs(r*d-n)<1e-6){if(!n)return'0';const g=gcd(Math.abs(n),d),nn=n/g,dd=d/g,num=(Math.abs(nn)===1?'':Math.abs(nn))+'\\pi';return(nn<0?'-':'')+(dd>1?`\\tfrac{${num}}{${dd}}`:num)}}return''+ +a.toFixed(2)};
+  const fxT=v=>{const A=Math.abs(v),sn=v<-1e-9?'-':'';for(const[n,t]of[[0,'0'],[.5,'\\tfrac12'],[Math.SQRT1_2,'\\tfrac{\\sqrt2}{2}'],[Math.sqrt(3)/2,'\\tfrac{\\sqrt3}{2}'],[1,'1']])if(Math.abs(A-n)<1e-9)return(n?sn:'')+t;return''+ +v.toFixed(2)};
+  s+=`<pattern id="hp${cl}" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c0392b" stroke-width="1"/></pattern>`;
+  rg(K['斜線']).forEach(([a,b])=>s+=`<path d="M${cx} ${cy}L${arc(a,b)}Z" fill="url(#hp${cl})" stroke="none"/>`);
+  s+=`<circle cx="${cx}" cy="${cy}" r="${rp}" fill="none" stroke="#222" stroke-width="1.4"/>`;
+  rg(K['太線']).forEach(([a,b])=>s+=`<path d="M${arc(a,b)}" fill="none" stroke="#2459c9" stroke-width="4.5"/>`);
+  if(fl.has('象限名'))[['I',1,1],['II',-1,1],['III',-1,-1],['IV',1,-1]].forEach(([t,a,b])=>s+=T(X(.5*R*a*.9),Y(.5*R*b*.9)+4,t,'middle',11,' font-style="italic" fill-opacity=".7"'));
+  (K['点']||'').split(';').filter(Boolean).map(ang).filter(isFinite).forEach(a=>{
+   const p=pt(a,1),c=Math.cos(a),sn=Math.sin(a),l=pt(a,1.12);
+   if(fl.has('半径'))s+=`<line x1="${cx}" y1="${cy}" x2="${p[0]}" y2="${p[1]}" stroke="#888" stroke-width="1"/>`;
+   if(fl.has('点線'))s+=`<path d="M${p[0]} ${p[1]}V${ax}M${p[0]} ${p[1]}H${ay}" stroke="#888" stroke-dasharray="3 3" fill="none"/>`;
+   s+=`<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.2" fill="#c0392b" stroke="#fff" stroke-width=".8"/>`;
+   const tf=c>.25?'0,-50%':c<-.25?'-100%,-50%':'-50%,-50%',tx=texAng(a)+(fl.has('座標')?`\\,\\left(${fxT(c)},${fxT(sn)}\\right)`:'');
+   LB.push(`<span class="gl" style="left:${l[0].toFixed(1)}px;top:${(l[1]+(sn>.25?-11:sn<-.25?11:0)).toFixed(1)}px;transform:translate(${tf})">\\(${tx}\\)</span>`);
+  });
+ }
+ const col=['#111','#c0392b','#2459c9'],fm=v=>String(+v.toFixed(2));
+ fns.forEach((q,i)=>{
+  const f=q.f;
+  if(q.imp){let dd='';contour(f,x0,x1,y0,y1,140).forEach(g=>dd+=`M${X(g[0]).toFixed(1)} ${Y(g[1]).toFixed(1)}L${X(g[2]).toFixed(1)} ${Y(g[3]).toFixed(1)}`);s+=`<path d="${dd}" fill="none" stroke="${col[i%3]}" stroke-width="1.6" clip-path="url(#${cl})"/>`;return}
+  let dd='',pen=false;
+  for(let k=0;k<=300;k++){const x=x0+(x1-x0)*k/300,y=f(x);if(!isFinite(y)||Math.abs(y)>1e3){pen=false;continue}dd+=(pen?'L':'M')+X(x).toFixed(1)+' '+Y(y).toFixed(1);pen=true}
+  s+=`<path d="${dd}" fill="none" stroke="${col[i%3]}" stroke-width="1.6" clip-path="url(#${cl})"/>`;
+  if(fl.has('曲線のみ'))return;
+  const mk=(x,y,lab,up,fill)=>{if(!isFinite(y))return;const right=X(x)>S*.6;
+   s+=`<circle cx="${X(x).toFixed(1)}" cy="${Y(y).toFixed(1)}" r="2.6" fill="${fill}" stroke="${col[i%3]}"/>`+T(X(x)+(right?-4:4),Y(y)+(up?-5:12),lab,right?'end':'start',9.5)};
+  scan(t=>dv(f,t),x0,x1,600).forEach(x=>{const y=f(x);
+   if(fl.has('点線'))s+=`<path d="M${X(x)} ${Y(y)}V${ax}M${X(x)} ${Y(y)}H${ay}" stroke="#888" stroke-dasharray="3 3" fill="none"/>`;
+   mk(x,y,'('+fm(x)+', '+fm(y)+')',dv(f,x-.01)>0,col[i%3])});
+  if(fl.has('交点')){scan(f,x0,x1,600).forEach(x=>mk(x,0,fm(x),false,'#fff'));if(x0<0&&x1>0)mk(0,f(0),fm(f(0)),true,'#fff')}
+ });
+ return`<span class="gf" style="width:${S}px;height:${S}px">${s}</svg>${LB.join('')}</span>`;
+}
+/* ===== [EDIT:VARROW] 増減表用の曲がった矢印(4種類)。\incx=右上がり・下に凸(⤴) \incv=右上がり・上に凸 \decx=右下がり・下に凸 \decv=右下がり・上に凸(⤵)
+   SVGで描くので色(\textcolor)も効きます。array内に書くと、その表は自動でHTML表に変換されます(vtab) ===== */
+function vArrow(k){
+ const W=26,H=22,m=3,P={incx:[[m,H-m],[W-m,H-m],[W-m,m]],incv:[[m,H-m],[m,m],[W-m,m]],decx:[[m,m],[m,H-m],[W-m,H-m]],decv:[[m,m],[W-m,m],[W-m,H-m]]}[k];
+ const [a,c,e]=P,dx=e[0]-c[0],dy=e[1]-c[1],L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,bx=e[0]-ux*6.5,by=e[1]-uy*6.5,px=-uy*3.2,py=ux*3.2;
+ return `<svg class="va" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" style="vertical-align:middle;overflow:visible"><path d="M${a[0]} ${a[1]}Q${c[0]} ${c[1]} ${bx.toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="currentColor" stroke-width="1.4"/><polygon points="${e[0]},${e[1]} ${(bx+px).toFixed(1)},${(by+py).toFixed(1)} ${(bx-px).toFixed(1)},${(by-py).toFixed(1)}" fill="currentColor"/></svg>`;
+}
+const VT=/\\(?:incx|incv|decx|decv)(?![a-zA-Z])|[⤴⤵]/;
+function vtab(s){
+ const bal=t=>{let d=0;for(let i=0;i<t.length;i++){const c=t[i];if(c==='\\'){i++;continue}if(c==='{')d++;else if(c==='}'&&--d<0)return false}return d===0};
+ /* $…$ / $$…$$ / \[…\] / \(…\) のどれでも、\textcolor{色}{…} \color{色} \small など(サイズ)で包んだ array を表に変換 */
+ return s.replace(/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\\(([\s\S]+?)\\\)|\$([^$]+?)\$/g,(m,a,b,c,d)=>{
+  let body=(a!=null?a:b!=null?b:c!=null?c:d).trim(),col='-',sz='-',x;
+  if(!VT.test(body))return m;
+  for(let k=0;k<6;k++){
+   if((x=/^\\textcolor\{([^{}]*)\}\{([\s\S]*)\}$/.exec(body))&&bal(x[2])){col=x[1];body=x[2].trim()}
+   else if((x=/^\\color\{([^{}]*)\}([\s\S]*)$/.exec(body))){col=x[1];body=x[2].trim()}
+   else if((x=/^\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge)(?![a-zA-Z])([\s\S]*)$/.exec(body))){sz=x[1];body=x[2].trim()}
+   else if((x=/^\{([\s\S]*)\}$/.exec(body))&&bal(x[1]))body=x[1].trim();
+   else break}
+  const mm=/^\\begin\{array\}\{([^}]*)\}([\s\S]*)\\end\{array\}$/.exec(body);
+  if(!mm)return m;
+  const rows=mm[2].split(/\\\\/).map(r=>{let hl='';r=r.replace(/\\hline/g,()=>{hl+='\\hline ';return''});
+   if(!r.trim())return hl;
+   return hl+r.split('&').map(c=>{c=c.replace(/[\uFE0E\uFE0F]/g,'').trim();return c===''?'':/^(\\(incx|incv|decx|decv)|[⤴⤵])$/.test(c)?c:'$'+c+'$'}).join(' & ')});
+  return '\n\n\\begin{vtbl}{'+col+'}{'+sz+'}\\begin{tabular}{'+mm[1]+'}\n'+rows.join(' \\\\\n')+'\n\\end{tabular}\\end{vtbl}\n\n';
+ });
+}
+/* [EDIT:COMMANDS-INLINE] 行内コマンド処理の本体。\textcolor, \fbox, \hspace などはこの中の if 文 */
+function inl(s){
+ let o='',i=0;
+ const arg=()=>{while(s[i]===' '||s[i]==='\n')i++;if(s[i]==='{'){let d=0,st=i+1;for(;i<s.length;i++){const c=s[i];if(c==='\\')i++;else if(c==='{')d++;else if(c==='}'&&--d===0)break}const r=s.slice(st,i);i++;return r}return s[i]?s[i++]:''};
+ while(i<s.length){
+  const c=s[i];
+  if(c==='\\'){
+   const m=/^\\([a-zA-Z]+\*?|[\s\S])/.exec(s.slice(i));if(!m){i++;continue}
+   i+=m[0].length;const n=m[1].replace(/\*$/,'');
+   if(n===' '&&s[i]==='\\'&&!/[a-zA-Z]/.test(s[i+1]||'')){i++;o+='<br>';continue} /* 「\ \」も改行として扱う */
+   if(n==='\\'){let g='';if(s[i]==='['){const e=s.indexOf(']',i);if(e>0){g=len(s.slice(i+1,e));i=e+1}}o+='<br>'+(g&&g!=='0'?`<span style="display:block;height:${g}"></span>`:'');continue} /* \\[5mm] で改行+余白 */
+   if(/^(bigskip|medskip|smallskip)$/.test(n)){o+=`<span style="display:block;height:${{bigskip:'1.5em',medskip:'.75em',smallskip:'.35em'}[n]}"></span>`;continue} /* 空行(余白) */
+   if(n==='newline'){o+='<br>';continue}
+   if(/^(incx|incv|decx|decv)$/.test(n)){o+=vArrow(n);continue}
+   if(n==='clear'){o+='<span style="display:block;clear:both"></span>';continue}
+   if(n==='graph'){let op='';while(s[i]===' ')i++;if(s[i]==='['){const e=s.indexOf(']',i);if(e>0){op=s.slice(i+1,e);i=e+1}}o+=mkGraph(op,arg());continue}
+   if(WR[n]){const t=WR[n];o+=`<${t}>${inl(arg())}</${t}>`;continue}
+   if(n==='textcolor'){const k=arg();o+=`<span style="color:${cs(k)}">${inl(arg())}</span>`;continue}
+   if(n==='colorbox'){const k=arg();o+=`<span style="background:${cs(k)}">${inl(arg())}</span>`;continue}
+   if(n==='color'){const k=arg();return o+`<span style="color:${cs(k)}">`+inl(s.slice(i))+'</span>'}
+   if(n==='fbox'||n==='framebox'||n==='boxed'){o+=`<span class="fb">${inl(arg())}</span>`;continue}
+   if(n==='hspace'){o+=`<span style="display:inline-block;width:${len(arg())}"></span>`;continue}
+   if(n==='vspace'){o+=`<span style="display:block;height:${len(arg())}"></span>`;continue}
+   if(n==='label'||n==='ref'||n==='footnote'||n==='pagestyle'){arg();continue}
+   if(n==='today'){o+=new Date().toLocaleDateString('ja-JP');continue}
+   if(SW[n])return o+`<span style="${SW[n]}">`+inl(s.slice(i))+'</span>';
+   if(SYM.hasOwnProperty(n)){o+=SYM[n];continue}
+   if(IGN.test(n))continue;
+   o+=`<span class="un">\\${esc(n)}</span>`;
+  }else if(c==='{')o+=inl(arg());
+  else if(c==='}')i++;
+  else if(c==='~'){o+='&nbsp;';i++}
+  else if(c==='\uFE0E'||c==='\uFE0F')i++
+  else if(c==='⤴'){o+=vArrow('incx');i++}else if(c==='⤵'){o+=vArrow('decv');i++}
+  else if(c==='\n'){o+=' ';i++}
+  else{o+=esc(c);i++}
+ }
+ return o;
+}
+function tab(t){
+ const m=/^\s*\{([^{}]*)\}/.exec(t);const spec=m?m[1]:'';if(m)t=t.slice(m[0].length);
+ const cols=[];let bar=false;const AL={l:'left',c:'center',r:'right'};
+ for(const ch of spec){if(ch==='|')bar=true;else if('lcr'.includes(ch)){cols.push({a:AL[ch],bl:bar});bar=false}}
+ const rb=bar,rows=[];
+ t.split(/\\\\/).forEach(r=>{let top=0;r=r.replace(/\\hline/g,()=>{top=1;return''});
+  if(r.trim()===''){if(top&&rows.length)rows[rows.length-1].bot=1;return}
+  rows.push({top,cells:r.split(/(?<!\\)&/)})});
+ let h='<table>';
+ rows.forEach(r=>{let ci=0;h+='<tr>';
+  r.cells.forEach(c=>{let span=1,a=cols[ci],al=a&&a.a,bl=a&&a.bl,tx=c;
+   const mc=/^\s*\\multicolumn\{(\d+)\}\{([^}]*)\}\{([\s\S]*)\}\s*$/.exec(c);
+   if(mc){span=+mc[1];tx=mc[3];al=AL[mc[2].replace(/\|/g,'')[0]]||'center';bl=mc[2].startsWith('|')||bl}
+   const last=ci+span>=cols.length;ci+=span;
+   h+=`<td colspan="${span}" style="text-align:${al||'left'};${bl?'border-left:1px solid;':''}${last&&rb?'border-right:1px solid;':''}${r.top?'border-top:1px solid;':''}${r.bot?'border-bottom:1px solid;':''}">${inl(tx.trim())}</td>`});
+  h+='</tr>'});
+ return h+'</table>';
+}
+function lst(name,inner){
+ const tag=name==='enumerate'?'ol':'ul';
+ return `<${tag}>`+inner.split(/\\item\b/).slice(1).map(p=>{const l=/^\s*\[([^\]]*)\]/.exec(p);
+  if(l)return `<li style="list-style:none;margin-left:-1.2em"><b>${inl(l[1])}</b> ${doc(p.slice(l[0].length))}</li>`;
+  return `<li>${doc(p)}</li>`}).join('')+`</${tag}>`;
+}
+function envHtml(n,t){
+ switch(n){
+  case'itemize':case'enumerate':case'description':return lst(n,t);
+  case'center':return `<div class="ctr">${doc(t)}</div>`;
+  case'flushright':return `<div class="fr">${doc(t)}</div>`;
+  case'flushleft':return `<div class="fl">${doc(t)}</div>`;
+  case'quote':return `<blockquote>${doc(t)}</blockquote>`;
+  case'minipage':return `<div>${doc(t.replace(/^\s*(\[[^\]]*\])?\{[^}]*\}/,''))}</div>`;
+  case'verbatim':return `<pre>${esc(t.replace(/\u0001(\d+)\u0001/g,(m,k)=>P[k].raw||''))}</pre>`;
+  case'vtbl':{const m=/^\s*\{([^}]*)\}\{([^}]*)\}/.exec(t);const st=(m[1]!=='-'?'color:'+cs(m[1])+';':'')+(m[2]!=='-'?(SW[m[2]]||''):'');return `<div class="ctr" style="${st}">${doc(t.slice(m[0].length))}</div>`} /* 色・サイズ指定つきの増減表 */
+  default:return `<div>${tab(t)}</div>`;
+ }
+}
+/* [EDIT:COMMANDS-ENV] 対応する環境名の一覧と、環境ごとのHTML(下の envHtml) */
+const ENV='itemize|enumerate|description|center|flushleft|flushright|quote|tabular|verbatim|minipage|vtbl';
+function envs(s){
+ const re=new RegExp('\\\\begin\\{('+ENV+')\\}');let out='',m;
+ while((m=re.exec(s))){
+  const name=m[1],i=m.index+m[0].length,tok=new RegExp('\\\\(begin|end)\\{'+name+'\\}','g');tok.lastIndex=i;
+  let d=1,t;while((t=tok.exec(s))){if(t[1]==='begin')d++;else if(--d===0)break}
+  if(!t){out+=s;s='';break}
+  out+=s.slice(0,m.index)+'\n\n\u0001'+push(envHtml(name,s.slice(i,t.index)),true)+'\u0001\n\n';
+  s=s.slice(t.index+t[0].length);
+ }
+ return out+s;
+}
+function para(p){
+ p=p.trim();if(!p)return'';
+ if(p==='\u0004')return'<div class="pb"></div>';
+ let m=/^\u0001(\d+)\u0001$/.exec(p);if(m&&P[m[1]].block)return P[m[1]].h;
+ if((m=/^\\TTL\{([\s\S]*)\}$/.exec(p)))return`<h1>${inl(m[1])}</h1>`;
+ if((m=/^\\((?:sub){0,2})section\*?\{([\s\S]*)\}$/.exec(p)))return`<h${2+m[1].length/3}>${inl(m[2])}</h${2+m[1].length/3}>`;
+ p=p.replace(/(\\\\\s*)+$/,'');
+ return`<p>${inl(p)}</p>`;
+}
+function doc(s){
+ s=envs(s).replace(/\\(newpage|clearpage|pagebreak)\b/g,'\n\n\u0004\n\n')
+  .replace(/(\\(?:sub){0,2}section\*?\{[^}\n]*\})/g,'\n\n$1\n\n');
+ return s.split(/\n[ \t]*\n+/).map(para).join('');
+}
+const MATH=/\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\\begin\{(equation\*?|align\*?|alignat\*?|gather\*?|multline\*?|eqnarray\*?|displaymath|flalign\*?)\}([\s\S]+?)\\end\{\3\}|\\\(([\s\S]+?)\\\)|\$([^$]+?)\$/g;
+/* ===== [EDIT:MATH-PRE] 数式の前処理 ===== */
+/* 数式内の日本語(全角)を \text{} で包む(例: $x=1 すなわち …$)。既に \text{} 内のものはそのまま */
+const cjk=m=>{const ph=[];m=m.replace(/\\(?:text|mbox|textrm|mathrm)\{[^{}]*\}/g,x=>{ph.push(x);return'\u0006'+(ph.length-1)+'\u0006'});
+ m=m.replace(/[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]+/g,x=>'\\text{'+x+'}');return m.replace(/\u0006(\d+)\u0006/g,(_,k)=>ph[k])};
+const fx=m=>esc(cjk(m)).replace(/\\hspace\*?\{([^}]*)\}/g,(x,l)=>'\\kern '+len(l)+' ').replace(/\\underbar\b/g,'\\underline').replace(/\u0003/g,'\\$');
+/* 数式内の \\ を改行として扱う。\textcolor{red}{ … \\ … } のような括弧をまたぐ場合は、行ごとに括弧を閉じて開き直す。
+   array/cases/align などの環境内の \\ は触らない */
+function brk(m){
+ const segs=[],st=[];let cur='',env=0,i=0,ok=false;
+ while(i<m.length){
+  const c=m[i];
+  if(c==='\\'){
+   if(m[i+1]==='\\'){
+    if(env===0&&st.every(x=>x.w)){let j=i+2;if(m[j]==='['){const e=m.indexOf(']',j);if(e>0)j=e+1}
+     segs.push(cur+'}'.repeat(st.length));cur=st.map(x=>x.h).join('');i=j;ok=true;continue}
+    cur+='\\\\';i+=2;continue}
+   const be=/^\\(begin|end)\{[^}]*\}/.exec(m.slice(i));
+   if(be){env+=be[1]==='begin'?1:-1;cur+=be[0];i+=be[0].length;continue}
+   const t=/^\\[a-zA-Z]+|^\\[\s\S]/.exec(m.slice(i))[0];cur+=t;i+=t.length;continue}
+  if(c==='{'){
+   let q;
+   if((q=/\\(?:textcolor|colorbox)\{[^{}]*\}$/.exec(cur)))st.push({w:true,h:q[0]+'{'});
+   else if((q=/\\(?:text|mathrm|mathbf|mathit|boxed|fbox|mbox|textbf|textit|underline|overline)$/.exec(cur)))st.push({w:true,h:q[0]+'{'});
+   else if(/\\[a-zA-Z]+$/.test(cur))st.push({w:false,h:'{'});
+   else st.push({w:true,h:'{'});
+  }else if(c==='}')st.pop();
+  cur+=c;i++;
+ }
+ segs.push(cur);
+ return ok?segs.filter(s=>s.replace(/[{}\s]|\\textcolor\{[^{}]*\}/g,'')!==''):null;
+}
+const wrapM=(raw,disp)=>{let sz='';raw=raw.replace(/^\s*\\(tiny|scriptsize|footnotesize|small|normalsize|large|Large|LARGE|huge)(?![a-zA-Z])/,(m,k)=>{sz=SW[k]||'';return''}); /* 数式先頭の \small などで大きさ変更 */
+ const sg=brk(raw);
+ const r=!sg?(disp?'\\[':'\\(')+fx(raw)+(disp?'\\]':'\\)'):sg.map(s=>'\\('+(disp?'\\displaystyle ':'')+fx(s)+'\\)').join('<br>');
+ return sz?`<span style="${sz}">${r}</span>`:r};
+/* ===== [EDIT:AUTO-MATH] $ ... $ の外に書かれた数式コマンドを自動で数式にする(例: \textcolor{red}{\dfrac{1}{2}})
+   FR2=引数2つ(\dfrac{a}{b}), SYMS=記号(\alpha, \times, \sum_{k=1}^n など)。足したいコマンド名はここに追記 ===== */
+const FR2=/^(dfrac|tfrac|frac|dbinom|binom|cfrac)$/;
+const SYMS=/^(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|pi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|times|div|pm|mp|cdot|leq|geq|le|ge|neq|ne|approx|equiv|infty|rightarrow|leftarrow|Rightarrow|Leftarrow|Leftrightarrow|to|sum|prod|int|oint|lim|partial|nabla|angle|triangle|circ|degree|therefore|because|in|notin|subset|supset|cup|cap|forall|exists|nearrow|searrow|cdots|vdots|ddots|sin|cos|tan|log|ln|exp)$/;
+function wrapMath(s){
+ let o='',i=0;
+ const grp=j=>{while(s[j]===' ')j++;if(s[j]!=='{')return-1;let d=0;for(;j<s.length;j++){const c=s[j];if(c==='\\')j++;else if(c==='{')d++;else if(c==='}'&&--d===0)return j+1}return-1};
+ const wrap=(a,e)=>{o+='\u0001'+push('\\('+fx(s.slice(a,e))+'\\)',false)+'\u0001';i=e};
+ while(i<s.length){
+  const m=/\\([a-zA-Z]+)/y;m.lastIndex=i;const r=s[i]==='\\'?m.exec(s):null;
+  if(!r){o+=s[i++];continue}
+  const n=r[1],a=i;let e=i+r[0].length;
+  if(FR2.test(n)){const e1=grp(e),e2=e1>0?grp(e1):-1;if(e2>0){wrap(a,e2);continue}}
+  else if(n==='sqrt'){let j=e;if(s[j]==='['){const k=s.indexOf(']',j);if(k>0)j=k+1}const e1=grp(j);if(e1>0){wrap(a,e1);continue}}
+  else if(SYMS.test(n)){
+   while(s[e]==='_'||s[e]==='^'){const g=grp(e+1);if(g>0)e=g;else if(e+1<s.length&&/[\w+\-]/.test(s[e+1]))e+=2;else break}
+   wrap(a,e);continue}
+  o+=r[0];i=e;
+ }
+ return o;
+}
+function convert(src){
+ P=[];let s=src.replace(/\r/g,'');
+ const b=s.indexOf('\\begin{document}');
+ if(b>=0)s=s.slice(b+16).replace(/\\end\{document\}[\s\S]*/,'');
+ else s=s.replace(/\\(documentclass|usepackage)(\[[^\]]*\])?\{[^}]*\}/g,'');
+ s=s.replace(/\\\\|\\\$/g,m=>m[1]==='$'?'\u0003':m).replace(/(^|[^\\])%.*$/gm,'$1').replace(/\\(author|date)\{[^}]*\}/g,'').replace(/\\title\{([^}]*)\}/,'\n\n\\TTL{$1}\n\n');
+ s=vtab(s);
+ s=s.replace(MATH,(m,a,b2,env,body,c,d)=>{
+  let h,disp=true;
+  if(a!=null)h=wrapM(a,1);
+  else if(b2!=null)h=wrapM(b2,1);
+  else if(env)h=env==='displaymath'?'\\['+fx(body)+'\\]':'\\begin{'+env+'}'+fx(body)+'\\end{'+env+'}';
+  else{disp=false;h=wrapM(c!=null?c:d,0)}
+  return disp?'\n\n\u0001'+push('<div class="dm">'+h+'</div>',true)+'\u0001\n\n':'\u0001'+push(h,false)+'\u0001';
+ }).replace(/\u0003/g,'$');
+ s=wrapMath(s);
+ let h=doc(s);
+ while(h.indexOf('\u0001')>=0)h=h.replace(/\u0001(\d+)\u0001/g,(m,k)=>P[k].h);
+ return h;
+}
+/* ===== [EDIT:RENDER] 描画(数式変換)とA4ページ分割 ===== */
+/* ---------- render / paginate ---------- */
+let busy=false,pend=false,size=CFG.defaultSize;
+let busyAt=0;
+async function render(){
+ if(!mjReady)return;
+ if(busy&&Date.now()-busyAt<4000){pend=true;return} /* 4秒以上止まっていたら強制的に再開(描画が固まって入力が反映されなくなるのを防ぐ) */
+ busy=true;busyAt=Date.now();
+ try{
+  do{pend=false;
+   let h;try{h=convert(ta.value)}catch(e){h='<p>'+esc(String(e))+'</p>'}
+   try{MathJax.typesetClear([meas])}catch(e){}
+   meas.innerHTML=h;
+   try{MathJax.startup.promise=MathJax.startup.promise.catch(()=>{}); /* 失敗後も次の描画が通るようにする */
+    await Promise.race([MathJax.typesetPromise([meas]),new Promise(r=>setTimeout(r,3000))])}catch(e){}
+  }while(pend);
+ }finally{busy=false}
+ paginate();
+}
+function renderNow(){clearTimeout(svT);render()}
+function paginate(){
+ const sT=pvw.scrollTop;pages.innerHTML='';pages.style.setProperty('--fs',size+'px');
+ let n=0;const mk=()=>{const pg=document.createElement('div');pg.className='page';const pc=document.createElement('div');pc.className='pc';pc.style.setProperty('--fs',size+'px');const num=document.createElement('div');num.className='pn';num.textContent=++n;pg.append(pc,num);pages.appendChild(pg);return pc};
+ let cur=mk();
+ [...meas.children].forEach(k=>{
+  if(k.classList.contains('pb')){cur=mk();return}
+  cur.appendChild(k);
+  if(cur.scrollHeight>cur.clientHeight+1&&cur.children.length>1){cur=mk();cur.appendChild(k)}
+ });
+ fit();pvw.scrollTop=sT;rail();
+}
+let sc=1,N=1,curP=0;
+function go(i){i=Math.max(0,Math.min(N-1,i));pvw.scrollTo({top:i*(CFG.pageH+CFG.gap)*sc,behavior:'smooth'})}
+function rail(){
+ const r=$('rail');r.innerHTML='';N=pages.children.length;
+ const mb=(t,f,p)=>{const b=document.createElement('button');b.textContent=t;b.onclick=f;p.appendChild(b);return b};
+ mb('▲',()=>go(curP-1),r);const w=document.createElement('div');w.id='rn';r.appendChild(w);
+ for(let i=0;i<N;i++)mb(i+1,()=>go(i),w);
+ mb('▼',()=>go(curP+1),r);mark();
+}
+function mark(){
+ if(!$('rn'))return;
+ curP=Math.max(0,Math.min(N-1,Math.floor((pvw.scrollTop+pvw.clientHeight*.4)/((CFG.pageH+CFG.gap)*sc))));
+ [...$('rn').children].forEach((b,i)=>{b.classList.toggle('on',i===curP);if(i===curP)b.scrollIntoView({block:'nearest'})});
+}
+pvw.addEventListener('scroll',mark,{passive:true});
+function fit(){
+ const s=Math.min(CFG.maxZoom,(pvw.clientWidth-16)/CFG.pageW);sc=s;
+ pages.style.transform=`scale(${s})`;
+ pv.style.width=CFG.pageW*s+'px';pv.style.height=(pages.offsetHeight-CFG.gap)*s+'px';
+}
+new ResizeObserver(fit).observe(pvw);
+/* ===== [EDIT:UI] ボタン・入力イベント ===== */
+/* ---------- UI ---------- */
+let tt;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('s');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('s'),1800)}
+function ins(b,a){
+ const st=ta.selectionStart,en=ta.selectionEnd,sel=ta.value.slice(st,en);
+ ta.focus();
+ if(!document.execCommand('insertText',false,b+sel+a)){ta.setRangeText(b+sel+a,st,en,'end')}
+ const p=st+b.length+sel.length;ta.setSelectionRange(p,p);
+ ta.dispatchEvent(new Event('input'));
+}
+function put(t){ta.focus();if(!document.execCommand('insertText',false,t))ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'))}
+QK.forEach(([l,b,a,tt])=>{const x=document.createElement('button');x.textContent=l;if(tt)x.title=tt;x.onmousedown=e=>e.preventDefault();x.onclick=()=>ins(b,a);$('qk').appendChild(x)});
+/* ===== [EDIT:HEADER-BUTTONS] ヘッダーのボタン [表示名, 動作] ===== */
+const HB=[
+ ['コピー',async()=>{try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.select();document.execCommand('copy')}toast('コピーしました')}],
+ ['ペースト',async()=>{try{put(await navigator.clipboard.readText())}catch(e){const t=prompt('ここに貼り付けてください');if(t)put(t)}}],
+ ['サンプル',()=>{ta.select();put(SAMPLE)}],
+ ['クリア',()=>{ta.focus();ta.select();if(!document.execCommand('delete'))ta.value='';onEdit();renderNow()}],
+ ['画像保存',saveImg]
+];
+const hd=$('hd');
+hd.insertAdjacentHTML('afterbegin','<span class="br"><b>LaTeX</b> Studio</span>');
+HB.forEach(([l,f])=>{const x=document.createElement('button');x.textContent=l;x.onclick=f;hd.appendChild(x)});
+const sp=document.createElement('span');sp.className='sp';hd.appendChild(sp);
+const sb=[];
+CFG.sizes.forEach(([l,v])=>{const x=document.createElement('button');x.textContent=l;x.onclick=()=>{size=v;meas.style.setProperty('--fs',v+'px');sb.forEach(y=>y.classList.toggle('on',y===x));render()};if(v===CFG.defaultSize)x.classList.add('on');sb.push(x);hd.appendChild(x)});
+$('tg').onclick=()=>{const h=$('app').classList.toggle('nh');$('tg').textContent=h?'▼':'☰';setTimeout(fit,50)};
+let svT;const onEdit=()=>{clearTimeout(svT);svT=setTimeout(render,CFG.debounce);try{localStorage.setItem('ltx',ta.value)}catch(e){}};
+['input','keyup','change','compositionend','paste','cut'].forEach(ev=>ta.addEventListener(ev,onEdit)); // IME・貼り付けなど、どの入力でも再描画
+/* ===== [EDIT:SAVE-IMAGE] 1ページにつき1枚のPNGとして保存(例: latex-preview-1.png, -2.png …) ===== */
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function saveImg(){
+ if(!window.html2canvas){toast('ライブラリ読み込み中です。少し待ってください');return}
+ toast('画像を作成中…');
+ const old=pages.style.transform;pages.style.transform='none';
+ const blobs=[];
+ try{
+  const sc2=Math.min(CFG.saveScale,Math.sqrt(CFG.saveMaxPx/(CFG.pageW*CFG.pageH))); // 大きすぎる画像を自動縮小
+  pages.querySelectorAll('mjx-container svg,svg.va').forEach(v=>v.setAttribute('color',getComputedStyle(v).color)); // 数式の色を画像保存にも反映
+  pages.querySelectorAll('mjx-assistive-mml').forEach(n=>n.remove()); // 隠しMathMLを除去(二重表示対策)
+  for(const e of pages.querySelectorAll('.page')){
+   const c=await html2canvas(e,{scale:sc2,backgroundColor:'#fff',logging:false,
+    ignoreElements:el=>/^(MJX-ASSISTIVE-MML|MATH)$/i.test(el.tagName),
+    onclone:d=>d.querySelectorAll('mjx-assistive-mml,math').forEach(n=>n.remove())}); // 二重表示の原因を除去
+   const bl=await new Promise(r=>c.toBlob(r,'image/png'));
+   if(!bl)throw new Error('toBlob failed');
+   blobs.push(bl);
+  }
+ }catch(e){console.error(e);toast('画像の作成に失敗しました');pages.style.transform=old;fit();return}
+ pages.style.transform=old;fit();
+ await deliver(blobs);
+}
+/* ===== [EDIT:SAVE-DELIVERY] 画像の受け渡し。上から順に試します =====
+   1) Claude上の公開ページ: downloads機能(1枚ずつ確認)  2) スマホ: 共有シート(全ページまとめて「画像を保存」可)
+   3) 通常ブラウザ: 順番にダウンロード  4) 最後の手段: 新しいタブで開く */
+async function deliver(blobs){
+ const n=blobs.length,names=blobs.map((_,i)=>n>1?CFG.saveName.replace(/(\.\w+)$/,'-'+(i+1)+'$1'):CFG.saveName);
+ try{const d=window.claude&&await claude.use('downloads');
+  if(d){
+   for(let i=0;i<n;i++){
+    try{await d.save({filename:names[i],data:blobs[i]})}
+    catch(e){if(e&&e.code==='rate_limited'){await sleep(1500);await d.save({filename:names[i],data:blobs[i]})}else throw e}
+   }
+   toast(n+'枚保存しました');return}
+ }catch(e){if(e&&e.code==='declined'){toast('キャンセルしました');return}}
+ const files=blobs.map((b,i)=>new File([b],names[i],{type:'image/png'}));
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare&&navigator.canShare({files})){
+  try{await navigator.share({files});toast('画像を保存しました。');return}catch(e){if(e&&e.name==='AbortError')return}
+ }
+ for(let i=0;i<n;i++){
+  const url=URL.createObjectURL(blobs[i]);
+  try{const a=document.createElement('a');a.href=url;a.download=names[i];document.body.appendChild(a);a.click();a.remove()}
+  catch(e){window.open(url,'_blank')}
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  if(i<n-1)await sleep(500);
+ }
+ toast(n+'枚保存しました');
+}
+try{ta.value=localStorage.getItem('ltx')||''}catch(e){}
+if(!ta.value)ta.value=SAMPLE;
+meas.style.setProperty('--fs',CFG.defaultSize+'px');
+</script>
+</body>
+</html>
