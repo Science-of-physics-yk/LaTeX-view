@@ -7,11 +7,12 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
 <style>
 /* ===== [EDIT:COLOR] 配色。--ac がアクセント色(金)、--bg/--pn/--tx が背景/パネル/文字。下はダークモード用 ===== */
-:root{--bg:#f5f2ec;--pn:#fffdf9;--tx:#2b2723;--bd:#e3dccf;--ac:#8c6d35;--ac2:#f3ead8;--bk:#d8d2c6;--mu:#8a8276;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+:root{--bg:#f5f2ec;--pn:#fffdf9;--tx:#2b2723;--bd:#e3dccf;--ac:#8c6d35;--ac2:#f3ead8;--bk:#d8d2c6;--mu:#8a8276;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#151412;--pn:#1d1b18;--tx:#ebe5da;--bd:#37332c;--ac:#d0b072;--ac2:#2c261a;--bk:#0f0e0d;--mu:#8f887b;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#151412;--pn:#1d1b18;--tx:#ebe5da;--bd:#37332c;--ac:#d0b072;--ac2:#2c261a;--bk:#0f0e0d;--mu:#8f887b;color-scheme:dark}
-html,body{height:100%;margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans JP","Hiragino Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-#app{height:100%;display:flex;flex-direction:column}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none;background:var(--bg);color:var(--tx);font-family:"Noto Sans JP","Hiragino Sans",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+/* ページ全体がスクロールして簡易入力ボタンが消えるのを防ぐため、#app を画面に固定(キーボード表示時は JS が --vh と top を調整) */
+#app{position:fixed;left:0;top:0;width:100%;height:var(--vh,100%);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);display:flex;flex-direction:column}
 /* ===== [EDIT:HEADER] ヘッダーとボタンの見た目 ===== */
 #hd{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 10px 8px 48px;background:var(--pn);border-bottom:1px solid var(--bd)}
 #app.nh #hd{display:none}
@@ -26,18 +27,21 @@ button:active,button.on{background:var(--ac);color:var(--pn);border-color:var(--
 #main{flex:1;display:flex;min-height:0}
 @media (orientation:portrait){#main{flex-direction:column}}
 .pane{flex:1 1 0;min-width:0;min-height:0;display:flex;flex-direction:column}
-#edit{border-right:1px solid var(--bd)}
+#edit{position:relative;border-right:1px solid var(--bd)}
 @media (orientation:portrait){#edit{border-right:0;border-bottom:1px solid var(--bd)}}
-#qk{display:flex;gap:6px;overflow-x:auto;padding:8px 10px;background:var(--pn);border-bottom:1px solid var(--bd);flex:none;scrollbar-width:none}
+/* ===== [EDIT:QUICK-RAIL] 簡易入力ボタン: 入力欄の上に横一列、1つずつ独立して浮かせて常時表示(横スクロール可)。高さを変えたら #ta の上padding(54px)も揃える ===== */
+#qk{position:absolute;left:0;right:0;top:0;display:flex;flex-direction:row;align-items:center;gap:6px;padding:8px 10px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;touch-action:pan-x;overscroll-behavior-x:contain;scrollbar-width:none;z-index:5}
+#qk::-webkit-scrollbar{display:none}
 #app.nh #qk{padding-left:48px}
-#qk button{white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:12px;background:var(--ac2);border-color:transparent;letter-spacing:0}
-#qk button:hover{border-color:var(--ac)}
-#ta{flex:1;resize:none;border:0;outline:0;padding:14px 16px;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;background:var(--pn);color:var(--tx);tab-size:2}
+#qk button{flex:none;white-space:nowrap;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;letter-spacing:0;padding:6px 10px;border-radius:16px;background:color-mix(in srgb,var(--pn) 88%,transparent);border:1px solid var(--bd);color:var(--tx);backdrop-filter:blur(8px);box-shadow:0 2px 10px #0002}
+#qk button:hover{border-color:var(--ac);color:var(--ac)}
+#qk button:active{background:var(--ac);color:var(--pn);border-color:var(--ac)}
+#ta{flex:1;resize:none;border:0;outline:0;padding:54px 16px 14px;font:14px/1.75 ui-monospace,Menlo,Consolas,monospace;background:var(--pn);color:var(--tx);tab-size:2}
 #pvp{position:relative}
 #pvw{overflow:auto;background:var(--bk);flex:1;min-height:0;padding:8px;-webkit-overflow-scrolling:touch}
 #pv{margin:0 auto;position:relative}
 #pages{transform-origin:0 0;width:794px;position:absolute;left:0;top:0}
-/* ===== [EDIT:PAGE] 用紙(A4=794×1123px)。余白は上下94px・左右56px(約15mm)。.pc の height は 1123-94×2=935、#meas の width は 794-56×2=682(左右余白を変えたら #meas も揃える) ===== */
+/* ===== [EDIT:PAGE] 用紙(A4=794×1123px)。余白は上下94px・左右56px(約15mm)。.pc の height は 1123-94×2=935、.mz の width は 794-56×2=682(左右余白を変えたら .mz も揃える) ===== */
 .page{width:794px;height:1123px;background:#fffefc;color:#000;margin:0 0 16px;position:relative;box-shadow:0 1px 2px #0003,0 8px 28px #0003;box-sizing:border-box;padding:94px 56px;overflow:hidden}
 .pn{position:absolute;bottom:42px;left:0;right:0;text-align:center;font:italic 14px "Cormorant Garamond",Georgia,serif;color:#777;letter-spacing:.1em}
 /* ===== [EDIT:RAIL] 右側のページ移動ボタン ===== */
@@ -45,25 +49,29 @@ button:active,button.on{background:var(--ac);color:var(--pn);border-color:var(--
 #rail button{width:28px;height:28px;padding:0;border-radius:50%;font:500 14px "Cormorant Garamond",Georgia,serif;letter-spacing:0;flex:none;line-height:1}
 #rn{display:flex;flex-direction:column;gap:4px;overflow-y:auto;scrollbar-width:none}
 .pc{height:935px;position:relative}
-#meas{position:absolute;left:-9999px;top:0;width:682px;visibility:hidden}
+.mz{position:fixed;left:-9999px;top:0;width:682px;visibility:hidden;pointer-events:none} /* 測定用の隠し領域。fixedにして文書の高さを増やさない(ページが勝手にスクロールする原因だった) */
 /* ===== [EDIT:PAPER-FONT] 用紙内の書体・行間(line-height) ===== */
-.pc,#meas{font-family:"Latin Modern Roman","Times New Roman","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:var(--fs,16px);line-height:1.75;color:#000}
-.pc>*:first-child,#meas>*:first-child{margin-top:0}
-.pc p,#meas p{margin:0 0 .75em;text-align:justify;overflow-wrap:anywhere}
+.pc,.mz{font-family:"Latin Modern Roman","Times New Roman","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;font-size:var(--fs,16px);line-height:1.75;color:#000}
+.pc>*:first-child,.mz>*:first-child{margin-top:0}
+.pc p,.mz p{margin:0 0 .75em;text-align:justify;overflow-wrap:anywhere}
 .dm{margin:.5em 0;text-align:center;overflow-x:hidden}
-.pc h2,#meas h2{font-size:1.5em;margin:.9em 0 .4em;font-weight:600;border-bottom:1px solid #c9b88f;padding-bottom:.15em}.pc h3,#meas h3{font-size:1.25em;margin:.8em 0 .3em}.pc h4,#meas h4{font-size:1.1em;margin:.7em 0 .3em}
-.pc h1,#meas h1{font-size:1.9em;text-align:center;margin:.3em 0 .8em;font-weight:600}
-.pc ul,.pc ol,#meas ul,#meas ol{margin:0 0 .75em;padding-left:2em}.pc li p,#meas li p{margin:0}
+.pc h2,.mz h2{font-size:1.5em;margin:.9em 0 .4em;font-weight:600;border-bottom:1px solid #c9b88f;padding-bottom:.15em}.pc h3,.mz h3{font-size:1.25em;margin:.8em 0 .3em}.pc h4,.mz h4{font-size:1.1em;margin:.7em 0 .3em}
+.pc h1,.mz h1{font-size:1.9em;text-align:center;margin:.3em 0 .8em;font-weight:600}
+.pc ul,.pc ol,.mz ul,.mz ol{margin:0 0 .75em;padding-left:2em}.pc li p,.mz li p{margin:0}
 .ctr{text-align:center}.fr{text-align:right}.fl{text-align:left}
-.pc blockquote,#meas blockquote{margin:0 0 .75em 2em}
-.pc table,#meas table{border-collapse:collapse;margin:.4em auto .9em}.pc td,#meas td{padding:.2em .8em;line-height:1.6}
+.pc blockquote,.mz blockquote{margin:0 0 .75em 2em}
+.pc table,.mz table{border-collapse:collapse;margin:.4em auto .9em}.pc td,.mz td{padding:.2em .8em;line-height:1.6}
 .fb{border:1px solid #000;padding:.15em .4em;display:inline-block;line-height:1.5}
 .un{color:#999;font-family:monospace}
-.pc code,#meas code{font-family:ui-monospace,monospace;font-size:.9em}
-.pc pre,#meas pre{font-size:.85em;white-space:pre-wrap;margin:0 0 .75em}
+.pc code,.mz code{font-family:ui-monospace,monospace;font-size:.9em}
+.pc pre,.mz pre{font-size:.85em;white-space:pre-wrap;margin:0 0 .75em}
 mjx-container{color:inherit} /* \textcolor{red}{$x$} の数式に色が付くよう、親の色を継承 */
 .gf{float:right;clear:right;position:relative;margin:.15em 0 .4em 1em;line-height:0}.gf svg{display:block}.gl{position:absolute;font-size:12px;line-height:1;white-space:nowrap} /* [EDIT:GRAPH] グラフの配置(右寄せfloat)と余白 */
 mjx-assistive-mml,mjx-container math{display:none!important} /* 画像保存で数式が二重に写るのを防ぐ(隠しMathMLを無効化) */
+#safe{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:8;padding:20px;background:color-mix(in srgb,var(--bk) 92%,transparent)}
+#safe.on{display:flex}
+#safe>div{background:var(--pn);border:1px solid var(--bd);border-radius:6px;padding:18px;max-width:320px;text-align:center;font-size:13px;line-height:1.8}
+#safe p{margin:0 0 12px}
 #toast{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:50%;transform:translateX(-50%);background:var(--tx);color:var(--pn);padding:8px 18px;border-radius:3px;font-size:12.5px;letter-spacing:.06em;opacity:0;transition:opacity .25s;pointer-events:none;z-index:30}
 #toast.s{opacity:.95}
 </style>
@@ -80,18 +88,17 @@ mjx-assistive-mml,mjx-container math{display:none!important} /* 画像保存で�
  <button id="tg" title="ヘッダー表示/非表示">☰</button>
  <div id="hd"></div>
  <div id="main">
-  <div class="pane" id="edit"><div id="qk"></div><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="ここにLaTeXを入力…"></textarea></div>
-  <div class="pane" id="pvp"><div id="pvw"><div id="pv"><div id="pages"></div></div></div><div id="rail"></div></div>
+  <div class="pane" id="edit"><textarea id="ta" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="ここにLaTeXを入力…"></textarea><div id="qk"></div></div>
+  <div class="pane" id="pvp"><div id="pvw"><div id="pv"><div id="pages"></div></div></div><div id="rail"></div><div id="safe"><div><p>前回の描画中にフリーズしたため、自動描画を止めています。<br>入力欄の内容は保存されています。怪しい部分(グラフの範囲指定など)を直してから再開してください。</p><button id="safeBtn">描画を再開</button></div></div></div>
  </div>
 </div>
-<div id="meas"></div>
 <div id="toast"></div>
 <script>
 /* ===== [EDIT:MATHJAX] 数式エンジン設定(SVG出力なので画像保存に強い) ===== */
-window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEscapes:false},svg:{fontCache:'none'},options:{enableAssistiveMml:false}, /* 画像保存で数式が二重に写るのを防ぐ */startup:{typeset:false,ready:function(){MathJax.startup.defaultReady();mjReady=true;render()}}};
-var mjReady=false;
+window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']],processEscapes:false},svg:{fontCache:'none'},options:{enableAssistiveMml:false}, /* 画像保存で数式が二重に写るのを防ぐ */startup:{typeset:false,ready:function(){MathJax.startup.defaultReady();mjReady=true;if(appReady)render()}}};
+var mjReady=false,appReady=false;
 </script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async></script>
+<script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-svg.js" async onerror="window.mjFail=1"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" async></script>
 <script>
 /* ===== [EDIT:CONFIG] 主な設定値(ここを変えるだけで調整できます) =====
@@ -106,7 +113,7 @@ const CFG={
  saveScale:2,                            // 画像保存の解像度倍率(大きいほど高画質)
  saveMaxPx:14e6                          // 画像の最大総ピクセル数(スマホ保護用)
 };
-const $=id=>document.getElementById(id),ta=$('ta'),meas=$('meas'),pages=$('pages'),pv=$('pv'),pvw=$('pvw');
+const $=id=>document.getElementById(id),ta=$('ta'),pages=$('pages'),pv=$('pv'),pvw=$('pvw');
 const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 /* ===== [EDIT:SAMPLE] 「サンプル」ボタンで入る文章 ===== */
 const SAMPLE=String.raw`\section{二次関数と三次関数}
@@ -396,7 +403,7 @@ function mkGraph(op,body){
   const f=mkFn(t);return f&&{f}};
  const fns=cm?[]:body.split(',').map(pf);
  if(!cm&&(!fns.length||fns.some(f=>!f)))return'<span class="un">\\graph: 式を解釈できません</span>';
- const R=cm?(+cm[2]||1):0,S=o.size||(cm?280:240),Pd=16,Wd=S-2*Pd;
+ const R=cm?(+cm[2]||1):0,S=Math.max(80,Math.min(600,o.size||(cm?280:240))),Pd=16,Wd=S-2*Pd;
  let [x0,x1]=o.x||[0,0],[y0,y1]=o.y||[0,0];
  const sg=v=>v>0?1:v<0?-1:0,dv=(f,x)=>(f(x+1e-4)-f(x-1e-4))/2e-4;
  const scan=(g,a,b,n)=>{const r=[];let p=g(a);for(let k=1;k<=n;k++){const x=a+(b-a)*k/n,c=g(x);if(isFinite(p)&&isFinite(c)&&c===0&&p!==0)r.push(x);else if(isFinite(p)&&isFinite(c)&&sg(p)*sg(c)<0){let l=a+(b-a)*(k-1)/n,u=x;for(let j=0;j<30;j++){const m=(l+u)/2;sg(g(m))===sg(g(l))?l=m:u=m}r.push((l+u)/2)}p=c}return r};
@@ -418,6 +425,7 @@ function mkGraph(op,body){
   }
  }
  if(x1<=x0)x1=x0+1;if(y1<=y0)y1=y0+1;
+ if(![x0,x1,y0,y1].every(isFinite)||x1-x0>1e6||y1-y0>1e6){x0=y0=-5;x1=y1=5} /* 範囲が異常なとき固まらないように */
  const X=v=>Pd+(v-x0)/(x1-x0)*Wd,Y=v=>Pd+(y1-v)/(y1-y0)*Wd,cl='gc'+(++gcN);
  const ax=Y(Math.min(Math.max(0,y0),y1)),ay=X(Math.min(Math.max(0,x0),x1));
  const T=(x,y,t,a,sz,ex)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${sz||9}" text-anchor="${a||'middle'}" fill="#s000"${ex||''}>${t}</text>`;
@@ -425,7 +433,7 @@ function mkGraph(op,body){
  let s=`<svg xmlns="http://www.w3.org/2000/svg" width="${S}" height="${S}" viewBox="0 0 ${S} ${S}" overflow="visible" font-family="Times New Roman,serif"><defs><clipPath id="${cl}"><rect x="${Pd}" y="${Pd}" width="${Wd}" height="${Wd}"/></clipPath></defs>`;
  s+=`<g stroke="#000" stroke-width="1"><line x1="${Pd-6}" y1="${ax}" x2="${S-Pd+4}" y2="${ax}"/><line x1="${ay}" y1="${S-Pd+6}" x2="${ay}" y2="${Pd-4}"/></g><path d="M${S-Pd+8} ${ax}l-6 -2.5v5z M${ay} ${Pd-8}l-2.5 6h5z"/>`;
  const st=r=>{for(const k of[1,2,5,10,20])if(r/k<=8)return k;return 50};
- const tk=(a,b,k)=>{const r=[];for(let v=Math.ceil(a/k)*k;v<=b+1e-9;v+=k)if(Math.abs(v)>1e-9)r.push(+v.toFixed(6));return r};
+ const tk=(a,b,k)=>{const r=[];for(let v=Math.ceil(a/k)*k;v<=b+1e-9&&r.length<60;v+=k)if(Math.abs(v)>1e-9)r.push(+v.toFixed(6));return r};
  (cm?[-R,R]:tk(x0,x1,st(x1-x0))).forEach(v=>s+=`<line x1="${X(v)}" y1="${ax-2.5}" x2="${X(v)}" y2="${ax+2.5}" stroke="#000"/>`+T(X(v)+(cm?(v>0?5:-5):0),ax+12,v,cm?(v>0?'start':'end'):'middle'));
  (cm?[-R,R]:tk(y0,y1,st(y1-y0))).forEach(v=>s+=`<line x1="${ay-2.5}" y1="${Y(v)}" x2="${ay+2.5}" y2="${Y(v)}" stroke="#000"/>`+T(ay-(cm?6:5),Y(v)+(cm?(v>0?-1:11):3),v,'end'));
  s+=T(S-Pd+2,ax-6,'x','end',11,' font-style="italic"')+T(ay+9,Pd-2,'y','start',11,' font-style="italic"')+T(ay-5,ax+12,'O','end',10);
@@ -674,34 +682,47 @@ function convert(src){
  }).replace(/\u0003/g,'$');
  s=wrapMath(s);
  let h=doc(s);
- while(h.indexOf('\u0001')>=0)h=h.replace(/\u0001(\d+)\u0001/g,(m,k)=>P[k].h);
+ for(let g=0;g<50&&h.indexOf('\u0001')>=0;g++)h=h.replace(/\u0001(\d+)\u0001/g,(m,k)=>P[k]?P[k].h:'');
  return h;
 }
 /* ===== [EDIT:RENDER] 描画(数式変換)とA4ページ分割 ===== */
 /* ---------- render / paginate ---------- */
-let busy=false,pend=false,size=CFG.defaultSize;
-let busyAt=0;
-async function render(){
- if(!mjReady)return;
- if(busy&&Date.now()-busyAt<4000){pend=true;return} /* 4秒以上止まっていたら強制的に再開(描画が固まって入力が反映されなくなるのを防ぐ) */
- busy=true;busyAt=Date.now();
+let busy=false,pend=false,busyAt=0,gen=0,size=CFG.defaultSize,lastSrc=null,lastSz=0,safe=false;
+const RT=8000,CK='ltx_busy'; // RT: 数式描画を待つ上限(ms) / CK: 「描画中に固まった」目印の保存キー
+const flag=v=>{try{v?localStorage.setItem(CK,'1'):localStorage.removeItem(CK)}catch(e){}};
+const mkMz=()=>{const d=document.createElement('div');d.className='mz';d.style.setProperty('--fs',size+'px');document.body.appendChild(d);return d};
+const unstick=()=>{try{MathJax.startup.promise=Promise.resolve()}catch(e){}}; // 詰まった数式エンジンの待ち行列を捨てて回復
+/* 描画のたびに新しい測定領域を作り、古い(詰まった)描画の結果は捨てる。途中で固まっても次の入力で必ず復帰する */
+async function render(force){
+ if(!mjReady||!appReady||safe)return;
+ if(force!==true&&ta.value===lastSrc&&size===lastSz)return; // 矢印キーなど内容が変わらない操作では再描画しない
+ if(busy){pend=true;if(Date.now()-busyAt<RT*2+2000)return;unstick()} // 長時間止まっていたら強制的に引き継ぐ
+ busy=true;busyAt=Date.now();const my=++gen;
  try{
-  do{pend=false;
-   let h;try{h=convert(ta.value)}catch(e){h='<p>'+esc(String(e))+'</p>'}
-   try{MathJax.typesetClear([meas])}catch(e){}
-   meas.innerHTML=h;
-   try{MathJax.startup.promise=MathJax.startup.promise.catch(()=>{}); /* 失敗後も次の描画が通るようにする */
-    await Promise.race([MathJax.typesetPromise([meas]),new Promise(r=>setTimeout(r,3000))])}catch(e){}
-  }while(pend);
- }finally{busy=false}
- paginate();
+  do{
+   pend=false;busyAt=Date.now();
+   const src=ta.value,sz=size;let h,mz=null,ok=false;
+   flag(1); // この目印が残ったまま再読み込みされた=描画中に固まった → 自動描画を止める(下のセーフモード)
+   try{h=convert(src)}catch(e){h='<p>'+esc(String(e))+'</p>'}
+   for(let k=0;k<2&&!ok;k++){
+    mz=mkMz();mz.innerHTML=h;let tm;
+    try{MathJax.startup.promise=MathJax.startup.promise.catch(()=>{});
+     ok=await Promise.race([MathJax.typesetPromise([mz]).then(()=>true,()=>true),new Promise(r=>{tm=setTimeout(()=>r(false),RT)})])}catch(e){ok=true}
+    clearTimeout(tm);
+    if(my!==gen){mz.remove();return}
+    if(!ok){unstick();try{MathJax.typesetClear([mz])}catch(e){}mz.remove();mz=null}
+   }
+   if(!mz){lastSrc=null;toast('数式の描画に時間がかかりすぎたため中断しました。内容を直すと再開します');return}
+   paginate(mz);mz.remove();lastSrc=src;lastSz=sz;
+  }while(pend&&(ta.value!==lastSrc||size!==lastSz));
+ }finally{if(my===gen){busy=false;flag(0)}}
 }
-function renderNow(){clearTimeout(svT);render()}
-function paginate(){
- const sT=pvw.scrollTop;pages.innerHTML='';pages.style.setProperty('--fs',size+'px');
+function renderNow(){clearTimeout(svT);leaveSafe();render(true)}
+function paginate(src){
+ const sT=pvw.scrollTop;try{MathJax.typesetClear([pages])}catch(e){}pages.innerHTML='';pages.style.setProperty('--fs',size+'px');
  let n=0;const mk=()=>{const pg=document.createElement('div');pg.className='page';const pc=document.createElement('div');pc.className='pc';pc.style.setProperty('--fs',size+'px');const num=document.createElement('div');num.className='pn';num.textContent=++n;pg.append(pc,num);pages.appendChild(pg);return pc};
  let cur=mk();
- [...meas.children].forEach(k=>{
+ [...src.children].forEach(k=>{
   if(k.classList.contains('pb')){cur=mk();return}
   cur.appendChild(k);
   if(cur.scrollHeight>cur.clientHeight+1&&cur.children.length>1){cur=mk();cur.appendChild(k)}
@@ -720,7 +741,7 @@ function rail(){
 function mark(){
  if(!$('rn'))return;
  curP=Math.max(0,Math.min(N-1,Math.floor((pvw.scrollTop+pvw.clientHeight*.4)/((CFG.pageH+CFG.gap)*sc))));
- [...$('rn').children].forEach((b,i)=>{b.classList.toggle('on',i===curP);if(i===curP)b.scrollIntoView({block:'nearest'})});
+ const rn=$('rn');[...rn.children].forEach((b,i)=>{b.classList.toggle('on',i===curP);if(i===curP){const rr=rn.getBoundingClientRect(),br=b.getBoundingClientRect();if(br.top<rr.top)rn.scrollTop-=rr.top-br.top;else if(br.bottom>rr.bottom)rn.scrollTop+=br.bottom-rr.bottom}}); /* scrollIntoViewは画面全体を動かすことがあるので使わない */
 }
 pvw.addEventListener('scroll',mark,{passive:true});
 function fit(){
@@ -745,8 +766,8 @@ QK.forEach(([l,b,a,tt])=>{const x=document.createElement('button');x.textContent
 const HB=[
  ['コピー',async()=>{try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.select();document.execCommand('copy')}toast('コピーしました')}],
  ['ペースト',async()=>{try{put(await navigator.clipboard.readText())}catch(e){const t=prompt('ここに貼り付けてください');if(t)put(t)}}],
- ['サンプル',()=>{ta.select();put(SAMPLE)}],
- ['クリア',()=>{ta.focus();ta.select();if(!document.execCommand('delete'))ta.value='';onEdit();renderNow()}],
+ ['サンプル',()=>{leaveSafe();ta.select();put(SAMPLE)}],
+ ['クリア',()=>{leaveSafe();ta.focus();ta.select();if(!document.execCommand('delete'))ta.value='';onEdit();renderNow()}],
  ['画像保存',saveImg]
 ];
 const hd=$('hd');
@@ -754,7 +775,7 @@ hd.insertAdjacentHTML('afterbegin','<span class="br"><b>LaTeX</b> Studio</span>'
 HB.forEach(([l,f])=>{const x=document.createElement('button');x.textContent=l;x.onclick=f;hd.appendChild(x)});
 const sp=document.createElement('span');sp.className='sp';hd.appendChild(sp);
 const sb=[];
-CFG.sizes.forEach(([l,v])=>{const x=document.createElement('button');x.textContent=l;x.onclick=()=>{size=v;meas.style.setProperty('--fs',v+'px');sb.forEach(y=>y.classList.toggle('on',y===x));render()};if(v===CFG.defaultSize)x.classList.add('on');sb.push(x);hd.appendChild(x)});
+CFG.sizes.forEach(([l,v])=>{const x=document.createElement('button');x.textContent=l;x.onclick=()=>{size=v;sb.forEach(y=>y.classList.toggle('on',y===x));render(true)};if(v===CFG.defaultSize)x.classList.add('on');sb.push(x);hd.appendChild(x)});
 $('tg').onclick=()=>{const h=$('app').classList.toggle('nh');$('tg').textContent=h?'▼':'☰';setTimeout(fit,50)};
 let svT;const onEdit=()=>{clearTimeout(svT);svT=setTimeout(render,CFG.debounce);try{localStorage.setItem('ltx',ta.value)}catch(e){}};
 ['input','keyup','change','compositionend','paste','cut'].forEach(ev=>ta.addEventListener(ev,onEdit)); // IME・貼り付けなど、どの入力でも再描画
@@ -809,7 +830,14 @@ async function deliver(blobs){
 }
 try{ta.value=localStorage.getItem('ltx')||''}catch(e){}
 if(!ta.value)ta.value=SAMPLE;
-meas.style.setProperty('--fs',CFG.defaultSize+'px');
+/* ===== [EDIT:SAFE] フリーズ対策・画面固定の初期化 ===== */
+function leaveSafe(){safe=false;$('safe').classList.remove('on')}
+try{safe=!!localStorage.getItem(CK)}catch(e){}
+if(safe)$('safe').classList.add('on');
+$('safeBtn').onclick=()=>{leaveSafe();render(true)};
+(function(){const vv=window.visualViewport,app=$('app');const f=()=>{app.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');app.style.top=(vv?vv.offsetTop:0)+'px'};if(vv){vv.addEventListener('resize',f);vv.addEventListener('scroll',f)}addEventListener('resize',f);f()})(); // キーボード表示でも画面がずれない
+setTimeout(()=>{if(!mjReady)toast('数式エンジンの読み込みに失敗しました。通信を確認して再読み込みしてください')},12000);
+appReady=true;if(mjReady)render();
 </script>
 </body>
 </html>
