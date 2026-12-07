@@ -67,6 +67,7 @@ button:active,button.on{background:var(--ac);color:var(--pn);border-color:var(--
 .pc pre,.mz pre{font-size:.85em;white-space:pre-wrap;margin:0 0 .75em}
 mjx-container{color:inherit} /* \textcolor{red}{$x$} の数式に色が付くよう、親の色を継承 */
 .gf{float:right;clear:right;position:relative;margin:.15em 0 .4em 1em;line-height:0}.gf svg{display:block}.gl{position:absolute;font-size:12px;line-height:1;white-space:nowrap} /* [EDIT:GRAPH] グラフの配置(右寄せfloat)と余白 */
+.gi{float:right;clear:right;margin:.15em 0 .4em 1em;line-height:0}.gi.gil{float:left;clear:left;margin:.15em 1em .4em 0}.gi img{display:block;max-width:100%} /* [EDIT:IMAGE] 画像の配置(グラフと同じ右寄せfloat。「左」指定で左寄せ) */
 mjx-assistive-mml,mjx-container math{display:none!important} /* 画像保存で数式が二重に写るのを防ぐ(隠しMathMLを無効化) */
 #safe{position:absolute;inset:0;display:none;align-items:center;justify-content:center;z-index:8;padding:20px;background:color-mix(in srgb,var(--bk) 92%,transparent)}
 #safe.on{display:flex}
@@ -82,7 +83,7 @@ mjx-assistive-mml,mjx-container math{display:none!important} /* 画像保存で�
  [EDIT:CONFIG] 数値設定 / [EDIT:COLOR] 配色 / [EDIT:PAGE] 用紙 / [EDIT:PAPER-FONT] 用紙の書体
  [EDIT:HEADER] ヘッダー見た目 / [EDIT:HEADER-BUTTONS] ヘッダーのボタン / [EDIT:QUICK-BUTTONS] 簡易入力ボタン
  [EDIT:SAMPLE] サンプル文 / [EDIT:COMMANDS] 対応コマンド / [EDIT:RENDER] 描画とページ分割
- [EDIT:RAIL] ページ移動ボタン / [EDIT:SAVE-IMAGE] 画像保存 / [EDIT:MATHJAX] 数式エンジン
+ [EDIT:RAIL] ページ移動ボタン / [EDIT:IMAGE] 画像挿入 / [EDIT:SAVE-IMAGE] 画像保存 / [EDIT:MATHJAX] 数式エンジン
  ===================================================== -->
 <div id="app">
  <button id="tg" title="ヘッダー表示/非表示">☰</button>
@@ -323,6 +324,10 @@ x^2+y^2=r^2 など & 円・楕円・双曲線の方程式 \\ \hline
 \end{center}
 
 \newpage
+\section{画像の挿入}
+上の「画像」ボタンで、ファイルや写真フォルダから画像を挿入できます(貼り付け・ドラッグ&ドロップも可)。挿入すると \textbackslash image[size=200]\{img1\} のような行が入り、グラフと同じように右側に表示されます。size で幅(px)を変えられ、\textbackslash image[size=120,左]\{img1\} のように「左」を付けると左寄せになります。\clear
+
+\newpage
 \section{改ページ}
 \textbackslash newpage で改ページできます。内容がA4を超えると自動的に次のページへ移動します。`;
 /* ===== [EDIT:QUICK-BUTTONS] 簡易入力ボタン。[ボタン表示, 前に挿入する文字, 後ろに挿入する文字]
@@ -348,6 +353,7 @@ x-y=1
  ['\\fbox{ }','\\fbox{','}'],
  ['グラフ','\\graph{','}'],
  ['単位円','\\graph{単位円}',''],
+ ['画像',()=>pickImg()], // ファイル/写真から画像を挿入
  ['\\incx','\\incx','','増減表の矢印: 右上がり・下に凸(⤴)'],
  ['\\incv','\\incv','','増減表の矢印: 右上がり・上に凸'],
  ['\\decx','\\decx','','増減表の矢印: 右下がり・下に凸'],
@@ -520,7 +526,8 @@ function inl(s){
    if(n==='newline'){o+='<br>';continue}
    if(/^(incx|incv|decx|decv)$/.test(n)){o+=vArrow(n);continue}
    if(n==='clear'){o+='<span style="display:block;clear:both"></span>';continue}
-   if(n==='graph'){let op='';while(s[i]===' ')i++;if(s[i]==='['){const e=s.indexOf(']',i);if(e>0){op=s.slice(i+1,e);i=e+1}}o+=mkGraph(op,arg());continue}
+   if(n==='image'){let op='';while(s[i]===' ')i++;if(s[i]==='['){const e=s.indexOf(']',i);if(e>0){op=s.slice(i+1,e);i=e+1}}o+=mkImg(op,arg());continue}
+    if(n==='graph'){let op='';while(s[i]===' ')i++;if(s[i]==='['){const e=s.indexOf(']',i);if(e>0){op=s.slice(i+1,e);i=e+1}}o+=mkGraph(op,arg());continue}
    if(WR[n]){const t=WR[n];o+=`<${t}>${inl(arg())}</${t}>`;continue}
    if(n==='textcolor'){const k=arg();o+=`<span style="color:${cs(k)}">${inl(arg())}</span>`;continue}
    if(n==='colorbox'){const k=arg();o+=`<span style="background:${cs(k)}">${inl(arg())}</span>`;continue}
@@ -705,7 +712,7 @@ async function render(force){
    flag(1); // この目印が残ったまま再読み込みされた=描画中に固まった → 自動描画を止める(下のセーフモード)
    try{h=convert(src)}catch(e){h='<p>'+esc(String(e))+'</p>'}
    for(let k=0;k<2&&!ok;k++){
-    mz=mkMz();mz.innerHTML=h;let tm;
+    mz=mkMz();mz.innerHTML=h;fillImg(mz);let tm;
     try{MathJax.startup.promise=MathJax.startup.promise.catch(()=>{});
      ok=await Promise.race([MathJax.typesetPromise([mz]).then(()=>true,()=>true),new Promise(r=>{tm=setTimeout(()=>r(false),RT)})])}catch(e){ok=true}
     clearTimeout(tm);
@@ -761,7 +768,7 @@ function ins(b,a){
  ta.dispatchEvent(new Event('input'));
 }
 function put(t){ta.focus();if(!document.execCommand('insertText',false,t))ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'))}
-QK.forEach(([l,b,a,tt])=>{const x=document.createElement('button');x.textContent=l;if(tt)x.title=tt;x.onmousedown=e=>e.preventDefault();x.onclick=()=>ins(b,a);$('qk').appendChild(x)});
+QK.forEach(([l,b,a,tt])=>{const x=document.createElement('button');x.textContent=l;if(tt)x.title=tt;x.onmousedown=e=>e.preventDefault();x.onclick=()=>typeof b==='function'?b():ins(b,a);$('qk').appendChild(x)});
 /* ===== [EDIT:HEADER-BUTTONS] ヘッダーのボタン [表示名, 動作] ===== */
 const HB=[
  ['コピー',async()=>{try{await navigator.clipboard.writeText(ta.value)}catch(e){ta.select();document.execCommand('copy')}toast('コピーしました')}],
@@ -830,6 +837,48 @@ async function deliver(blobs){
 }
 try{ta.value=localStorage.getItem('ltx')||''}catch(e){}
 if(!ta.value)ta.value=SAMPLE;
+/* ===== [EDIT:IMAGE] 画像挿入: \image[size=200,左]{画像ID}
+   画像は縮小して端末内(IndexedDB)に保存し、文章中には短いID(img1…)だけを書きます。size=幅px、「左」で左寄せ。
+   ボタン「画像」=ファイル/写真を選択 / 貼り付け・ドラッグ&ドロップでも挿入できます ===== */
+const IMG={},IMGW=200,IMGMAX=1400; // IMGW: 挿入時の初期幅(px) / IMGMAX: 保存時の最大辺(px)
+let idb=null;
+const idbOpen=()=>new Promise(res=>{try{const r=indexedDB.open('ltx_img',1);r.onupgradeneeded=()=>r.result.createObjectStore('i');r.onsuccess=()=>res(r.result);r.onerror=r.onblocked=()=>res(null)}catch(e){res(null)}});
+async function imgLoad(){idb=await idbOpen();if(!idb)return;await new Promise(res=>{try{const q=idb.transaction('i').objectStore('i').openCursor();q.onsuccess=()=>{const c=q.result;if(c){IMG[c.key]=c.value;c.continue()}else res()};q.onerror=()=>res()}catch(e){res()}})}
+const imgSave=(id,v)=>{if(!idb)return;try{idb.transaction('i','readwrite').objectStore('i').put(v,id)}catch(e){}};
+function mkImg(op,id){
+ id=id.trim();const r=IMG[id];
+ if(!r)return'<span class="un">\\image: 画像「'+esc(id)+'」が見つかりません</span>';
+ const m=/size\s*=\s*(\d+)/.exec(op),w=Math.max(30,Math.min(660,m?+m[1]:IMGW)),h=Math.max(1,Math.round(w*r.h/r.w));
+ return'<span class="gi'+(/左|left/.test(op)?' gil':'')+'"><img data-i="'+esc(id)+'" width="'+w+'" height="'+h+'" alt=""></span>';
+}
+const fillImg=c=>c.querySelectorAll('img[data-i]').forEach(i=>{const r=IMG[i.dataset.i];if(r)i.src=r.src}); // 長い画像データは文字列処理に通さず、変換後に付ける
+/* 画像の読み込み: ①FileReader→Image(向きも反映) ②だめなら createImageBitmap ③だめなら blob URL。環境によって禁止されている方法があるため順に試す */
+async function decodeImg(file){
+ const errs=[];
+ try{const u=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=()=>rej(r.error||new Error('read'));r.readAsDataURL(file)});
+  return await new Promise((res,rej)=>{const im=new Image();im.onload=()=>{const w=im.naturalWidth||(/svg/i.test(file.type)?400:0),h=im.naturalHeight||(/svg/i.test(file.type)?400:0);w&&h?res({el:im,w,h}):rej(new Error('size0'))};im.onerror=()=>rej(new Error('decode'));im.src=u})}catch(e){errs.push('A:'+(e&&e.message||e))}
+ try{if(window.createImageBitmap){const bm=await createImageBitmap(file);return{el:bm,w:bm.width,h:bm.height}}}catch(e){errs.push('B:'+(e&&e.message||e))}
+ try{const u=URL.createObjectURL(file);try{return await new Promise((res,rej)=>{const im=new Image();im.onload=()=>im.naturalWidth?res({el:im,w:im.naturalWidth,h:im.naturalHeight}):rej(new Error('size0'));im.onerror=()=>rej(new Error('decode'));im.src=u})}finally{setTimeout(()=>URL.revokeObjectURL(u),3000)}}catch(e){errs.push('C:'+(e&&e.message||e))}
+ throw new Error(errs.join(' / '))
+}
+async function readImg(file){
+ const d=await decodeImg(file),k=Math.min(1,IMGMAX/Math.max(d.w,d.h)),w=Math.max(1,Math.round(d.w*k)),h=Math.max(1,Math.round(d.h*k)),c=document.createElement('canvas');
+ c.width=w;c.height=h;const g=c.getContext('2d'),png=/png|gif|webp|svg/.test(file.type);
+ if(!png){g.fillStyle='#fff';g.fillRect(0,0,w,h)}g.drawImage(d.el,0,0,w,h);if(d.el.close)d.el.close();
+ return{src:c.toDataURL(png?'image/png':'image/jpeg',.88),w,h}
+}
+async function addImgs(files){
+ const fs=[...files].filter(f=>/^image\//.test(f.type)||/\.(png|jpe?g|gif|webp|bmp|svg|heic|heif)$/i.test(f.name||''));
+ if(!fs.length)return;toast('画像を読み込み中…');const out=[];
+ for(const f of fs){try{const r=await readImg(f);let n=1;while(IMG['img'+n])n++;const id='img'+n;IMG[id]=r;imgSave(id,r);out.push('\\image[size='+IMGW+']{'+id+'}')}catch(e){toast('「'+(f.name||'画像')+'」を読み込めませんでした('+String(e&&e.message||e).slice(0,80)+')')}}
+ if(out.length){put(out.join('\n'));toast(out.length+'枚の画像を挿入しました')}
+}
+let fi;function pickImg(){if(!fi){fi=document.createElement('input');fi.type='file';fi.accept='image/*';fi.multiple=true;fi.style.display='none';fi.onchange=()=>{const f=[...fi.files];fi.value='';addImgs(f)};document.body.appendChild(fi)}fi.click()}
+ta.addEventListener('paste',e=>{const f=[...(e.clipboardData&&e.clipboardData.files||[])].filter(x=>/^image\//.test(x.type));if(f.length){e.preventDefault();addImgs(f)}});
+ta.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
+ta.addEventListener('drop',e=>{const f=[...(e.dataTransfer&&e.dataTransfer.files||[])].filter(x=>/^image\//.test(x.type));if(f.length){e.preventDefault();addImgs(f)}});
+const imgP=imgLoad().then(()=>{if(appReady)render(true)},()=>{});
+
 /* ===== [EDIT:SAFE] フリーズ対策・画面固定の初期化 ===== */
 function leaveSafe(){safe=false;$('safe').classList.remove('on')}
 try{safe=!!localStorage.getItem(CK)}catch(e){}
@@ -837,7 +886,7 @@ if(safe)$('safe').classList.add('on');
 $('safeBtn').onclick=()=>{leaveSafe();render(true)};
 (function(){const vv=window.visualViewport,app=$('app');const f=()=>{app.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');app.style.top=(vv?vv.offsetTop:0)+'px'};if(vv){vv.addEventListener('resize',f);vv.addEventListener('scroll',f)}addEventListener('resize',f);f()})(); // キーボード表示でも画面がずれない
 setTimeout(()=>{if(!mjReady)toast('数式エンジンの読み込みに失敗しました。通信を確認して再読み込みしてください')},12000);
-appReady=true;if(mjReady)render();
+Promise.race([imgP,new Promise(r=>setTimeout(r,3000))]).then(()=>{appReady=true;if(mjReady)render()}); // 保存済み画像の読み込みを待ってから最初の描画(最大3秒)
 </script>
 </body>
 </html>
